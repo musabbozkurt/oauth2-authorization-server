@@ -29,7 +29,7 @@ public final class TestContainerImages {
     public static final String LLDAP = composeImage("lldap");
     public static final String MINIO = composeImage("minio");
 
-    private static String composeImage(String service) {
+    List<String> lines = Files.readAllLines(COMPOSE_FILE);
         List<String> lines;
         try {
             lines = Files.readAllLines(COMPOSE_FILE);
