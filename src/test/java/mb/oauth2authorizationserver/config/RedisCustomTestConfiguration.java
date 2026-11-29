@@ -2,6 +2,8 @@ package mb.oauth2authorizationserver.config;
 
 import com.redis.testcontainers.RedisContainer;
 import jakarta.annotation.Nonnull;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.ApplicationContextInitializer;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -9,11 +11,12 @@ import org.springframework.test.context.support.TestPropertySourceUtils;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.utility.DockerImageName;
 
-@TestConfiguration
+@TestConfiguration(proxyBeanMethods = false)
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class RedisCustomTestConfiguration {
 
     @Container
-    public static final RedisContainer redis = new RedisContainer(DockerImageName.parse("redis:8.4.0"))
+    public static final RedisContainer redis = new RedisContainer(DockerImageName.parse(TestContainerImages.REDIS))
             .withExposedPorts(6379)
             .withReuse(true);
 

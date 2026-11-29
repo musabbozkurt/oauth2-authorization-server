@@ -1,8 +1,8 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.client.advisor.api.MemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.vectorstore.VectorStoreChatMemoryAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.embedding.EmbeddingModel;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
@@ -32,7 +32,7 @@ public class VectorMemoryController {
     public String chat(@RequestParam String prompt, @RequestParam String userId) {
         return chatClient.prompt()
                 .user(prompt)
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, userId))
+                .advisors(a -> a.param(MemoryAdvisor.CONVERSATION_ID, userId))
                 .call()
                 .content();
     }

@@ -11,7 +11,7 @@ import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.testcontainers.utility.DockerImageName;
 
 @Slf4j
-@TestConfiguration
+@TestConfiguration(proxyBeanMethods = false)
 public class RedisTestConfiguration {
 
     private static final Integer REDIS_PORT = 6379;
@@ -19,7 +19,7 @@ public class RedisTestConfiguration {
     @Bean(destroyMethod = "stop")
     @ServiceConnection(name = "redis")
     public RedisContainer redisContainer() {
-        RedisContainer redisContainer = new RedisContainer(DockerImageName.parse("redis:8.4.0"))
+        RedisContainer redisContainer = new RedisContainer(DockerImageName.parse(TestContainerImages.REDIS))
                 .withExposedPorts(REDIS_PORT)
                 .withReuse(true);
 

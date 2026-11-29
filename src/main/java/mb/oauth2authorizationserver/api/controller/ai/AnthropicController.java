@@ -2,7 +2,7 @@ package mb.oauth2authorizationserver.api.controller.ai;
 
 import com.anthropic.client.AnthropicClient;
 import com.anthropic.core.http.HttpResponse;
-import com.anthropic.models.beta.files.FileMetadata;
+import com.anthropic.models.beta.files.BetaFileMetadata;
 import com.anthropic.models.beta.files.FileRetrieveMetadataParams;
 import lombok.RequiredArgsConstructor;
 import org.springframework.ai.anthropic.AnthropicChatModel;
@@ -108,7 +108,7 @@ public class AnthropicController {
     @GetMapping("/files/{fileId}")
     public ResponseEntity<byte[]> downloadFile(@PathVariable String fileId) throws IOException {
         // Metadata retrieval
-        FileMetadata metadata = anthropicClient.beta().files()
+        BetaFileMetadata metadata = anthropicClient.beta().files()
                 .retrieveMetadata(FileRetrieveMetadataParams.builder().fileId(fileId).build());
 
         // Binary download — method is download(), not retrieveContent()

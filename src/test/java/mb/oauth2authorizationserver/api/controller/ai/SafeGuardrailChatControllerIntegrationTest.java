@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import mb.oauth2authorizationserver.base.BaseUnitTest;
 import mb.oauth2authorizationserver.config.LgtmStackTestConfiguration;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
+import mb.oauth2authorizationserver.config.TestContainerImages;
 import mb.oauth2authorizationserver.config.TestSecurityConfig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
@@ -59,7 +60,7 @@ class SafeGuardrailChatControllerIntegrationTest extends BaseUnitTest {
     private static final String PROMO_CODE = "AURORA25";
 
     @ServiceConnection
-    private static final OllamaContainer ollamaContainer = new OllamaContainer("ollama/ollama:0.40.15")
+    private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
             .withReuse(true);
 
     @Autowired

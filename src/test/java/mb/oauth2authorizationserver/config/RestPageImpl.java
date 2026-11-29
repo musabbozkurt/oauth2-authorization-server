@@ -7,6 +7,7 @@ import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
 
 import java.util.List;
+import java.util.Objects;
 
 @JsonIgnoreProperties(ignoreUnknown = true)
 public class RestPageImpl<T> extends PageImpl<T> {
@@ -17,14 +18,21 @@ public class RestPageImpl<T> extends PageImpl<T> {
                         @JsonProperty("size") Integer size,
                         @JsonProperty("totalElements") Long totalElements,
                         @JsonProperty("page") PageInfo page) {
-        super(
-                content,
-                PageRequest.of(
-                        page != null ? page.number() : (number != null ? number : 0),
-                        page != null ? page.size() : (size != null ? size : content.size())
-                ),
-                page != null ? page.totalElements() : (totalElements != null ? totalElements : content.size())
-        );
+        super(content, resolvePageRequest(content, number, size, page), resolveTotalElements(content, totalElements, page));
+    }
+
+    private static PageRequest resolvePageRequest(List<?> content, Integer number, Integer size, PageInfo page) {
+        if (page != null) {
+            return PageRequest.of(page.number(), page.size());
+        }
+        return PageRequest.of(Objects.requireNonNullElse(number, 0), Objects.requireNonNullElse(size, content.size()));
+    }
+
+    private static long resolveTotalElements(List<?> content, Long totalElements, PageInfo page) {
+        if (page != null) {
+            return page.totalElements();
+        }
+        return Objects.requireNonNullElse(totalElements, (long) content.size());
     }
 
     @JsonIgnoreProperties(ignoreUnknown = true)

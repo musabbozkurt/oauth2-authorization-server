@@ -1,5 +1,7 @@
 package mb.oauth2authorizationserver.config;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.jspecify.annotations.NonNull;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -14,10 +16,11 @@ import java.util.Map;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Slf4j
-@TestConfiguration
+@TestConfiguration(proxyBeanMethods = false)
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class MinioTestConfiguration {
 
-    private static final MinIOContainer minio = new MinIOContainer(DockerImageName.parse("cgr.dev/chainguard/minio:latest")
+    private static final MinIOContainer minio = new MinIOContainer(DockerImageName.parse(TestContainerImages.MINIO)
             .asCompatibleSubstituteFor("minio/minio"))
             .withEnv("MINIO_ACCESS_KEY", "minio-admin")
             .withEnv("MINIO_SECRET_KEY", "minio-password")
