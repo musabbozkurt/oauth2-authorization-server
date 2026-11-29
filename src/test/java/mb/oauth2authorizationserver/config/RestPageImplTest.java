@@ -22,7 +22,7 @@ class RestPageImplTest {
     })
     void constructor_ShouldPreserveFlatMetadataAndApplyDefaults_WhenPageInfoIsNull(Integer number, Integer size, Long totalElements, int expectedNumber, int expectedSize, long expectedTotal) {
         // Arrange
-        List.of("first", "second", "third", "fourth")
+        List<String> content = List.of("first", "second");
 
         // Act
         var page = new RestPageImpl<>(content, number, size, totalElements, null);
