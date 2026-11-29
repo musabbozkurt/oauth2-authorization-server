@@ -1,6 +1,8 @@
 package mb.oauth2authorizationserver.config;
 
 import jakarta.annotation.Nonnull;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.exception.ExceptionUtils;
@@ -82,11 +84,12 @@ import java.sql.Statement;
  * </pre>
  */
 @Slf4j
-@TestConfiguration
+@TestConfiguration(proxyBeanMethods = false)
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class OracleCustomTestConfiguration {
 
     @Container
-    public static final OracleContainer oracle = new OracleContainer(DockerImageName.parse("gvenzl/oracle-free:23-slim-faststart"))
+    public static final OracleContainer oracle = new OracleContainer(DockerImageName.parse(TestContainerImages.ORACLE))
             .withExposedPorts(1521)
             .withReuse(true);
 

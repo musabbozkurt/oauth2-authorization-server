@@ -10,7 +10,7 @@ import java.util.Map;
 @NoArgsConstructor(access = AccessLevel.PRIVATE)
 public final class PostgresTestContainer {
 
-    private static final PostgreSQLContainer CONTAINER = new PostgreSQLContainer(DockerImageName.parse("postgres:18.6-alpine"))
+    private static final PostgreSQLContainer CONTAINER = new PostgreSQLContainer(DockerImageName.parse(TestContainerImages.POSTGRES))
             .withDatabaseName("testdb")
             .withUsername("testuser")
             .withPassword("testpass")

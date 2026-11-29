@@ -17,7 +17,7 @@ public class OracleTestConfiguration {
     private static final OracleContainer oracleContainer;
 
     static {
-        oracleContainer = new OracleContainer(DockerImageName.parse("gvenzl/oracle-free:23-slim-faststart"))
+        oracleContainer = new OracleContainer(DockerImageName.parse(TestContainerImages.ORACLE))
                 .withCopyFileToContainer(MountableFile.forClasspathResource("init_users.sql"), "/container-entrypoint-initdb.d/init_users.sql")
                 .withUsername(OAUTH2_AUTHORIZATION_SERVER_OWNER)
                 .withPassword(PASSWORD)

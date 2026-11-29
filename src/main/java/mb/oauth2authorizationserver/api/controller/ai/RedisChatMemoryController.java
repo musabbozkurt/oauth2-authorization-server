@@ -1,11 +1,13 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.memory.ChatMemoryRepository;
-import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.openai.OpenAiChatModel;
+import org.springframework.ai.session.CreateSessionRequest;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.Session;
+import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -19,47 +21,44 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * NEW IN SPRING AI 2.0: Redis Chat Memory Repository
- * <p>
- * Demonstrates persistent conversation storage across sessions using Redis.
- * Features:
- * - Conversations persist across server restarts
- * - TTL support for automatic expiration
- * - Multiple concurrent conversations per user
+ * Conversation memory endpoints backed by the Spring AI Session API
+ * ({@link SessionService}), the replacement for the deprecated ChatMemory API.
+ * Conversations are kept in the configured {@link SessionService} repository.
  */
 @RestController
 @RequestMapping("/api/redis")
 public class RedisChatMemoryController {
 
     private static final String CONVERSATION_ID = "conversationId";
+    private static final String SOURCE_KEY = "source";
+    private static final String SOURCE_VALUE = "redis-chat-controller";
+    private static final int MAX_MESSAGES = 20;
 
     private final ChatClient chatClient;
-    private final ChatMemoryRepository chatMemoryRepository;
+    private final SessionService sessionService;
 
-    public RedisChatMemoryController(OpenAiChatModel chatModel, ChatMemoryRepository chatMemoryRepository) {
-        this.chatMemoryRepository = chatMemoryRepository;
-
-        // Create chat memory with Redis repository
-        ChatMemory chatMemory = MessageWindowChatMemory.builder()
-                .chatMemoryRepository(chatMemoryRepository)
-                .maxMessages(20)
-                .build();
-
-        // Build ChatClient with memory advisor
+    public RedisChatMemoryController(OpenAiChatModel chatModel, SessionService sessionService) {
+        this.sessionService = sessionService;
         this.chatClient = ChatClient.builder(chatModel)
-                .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
+                .defaultAdvisors(SessionAdvisors.builder(sessionService)
+                        .memory(memory -> memory.eventFilter(EventFilter.lastN(MAX_MESSAGES)))
+                        .build())
                 .build();
     }
 
     /**
-     * Chat with persistent memory.
-     * Messages are stored in Redis and persist across sessions.
+     * Chat with conversation memory.
      */
     @PostMapping("/chat/{conversationId}")
     public Map<String, Object> chat(@PathVariable String conversationId, @RequestBody ChatRequest request) {
+        sessionService.findOrCreate(CreateSessionRequest.builder()
+                .id(conversationId)
+                .metadata(SOURCE_KEY, SOURCE_VALUE)
+                .build());
+
         String response = chatClient.prompt()
                 .user(request.message())
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .advisors(SessionAdvisors.session(conversationId))
                 .call()
                 .content();
 
@@ -71,30 +70,34 @@ public class RedisChatMemoryController {
      */
     @GetMapping("/history/{conversationId}")
     public Map<String, Object> getHistory(@PathVariable String conversationId) {
-        List<Map<String, String>> history = chatMemoryRepository.findByConversationId(conversationId)
-                .stream()
-                .map(msg -> Map.of("type", msg.getMessageType().name(), "content", Objects.requireNonNull(msg.getText())))
+        List<SessionEvent> events = sessionService.findById(conversationId) == null ? List.of() : sessionService.getEvents(conversationId);
+        List<Map<String, String>> history = events.stream()
+                .filter(SessionEvent::hasMessage)
+                .map(SessionEvent::getMessage)
+                .map(msg -> Map.of("type", msg.getMessageType().name(), "content", Objects.requireNonNullElse(msg.getText(), "")))
                 .toList();
 
         return Map.of(CONVERSATION_ID, conversationId, "messageCount", history.size(), "messages", history);
     }
 
     /**
-     * List all conversation IDs stored in Redis.
+     * List all conversation IDs created through this controller.
      */
     @GetMapping("/conversations")
     public Map<String, Object> listConversations() {
-        var conversationIds = chatMemoryRepository.findConversationIds();
+        List<String> conversationIds = sessionService.findByMetadata(SOURCE_KEY, SOURCE_VALUE).stream()
+                .map(Session::id)
+                .toList();
 
         return Map.of("count", conversationIds.size(), "conversationIds", conversationIds);
     }
 
     /**
-     * Delete a conversation from Redis.
+     * Delete a conversation.
      */
     @DeleteMapping("/history/{conversationId}")
     public Map<String, Object> deleteHistory(@PathVariable String conversationId) {
-        chatMemoryRepository.deleteByConversationId(conversationId);
+        sessionService.delete(conversationId);
         return Map.of(CONVERSATION_ID, conversationId, "deleted", true);
     }
 

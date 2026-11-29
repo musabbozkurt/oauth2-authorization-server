@@ -110,7 +110,7 @@ public class OpenAIConfig {
     public GoogleGenAiChatModel googleGenAiChatModel(@Value("${spring.ai.google.genai.api-key}") String apiKey) {
         return GoogleGenAiChatModel.builder()
                 .genAiClient(Client.builder().apiKey(apiKey).build())
-                .defaultOptions(GoogleGenAiChatOptions.builder().model("gemini-2.0-flash").build())
+                .options(GoogleGenAiChatOptions.builder().model("gemini-2.0-flash").build())
                 .build();
     }
 

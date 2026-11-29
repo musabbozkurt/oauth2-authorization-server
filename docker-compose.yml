@@ -118,6 +118,25 @@ services:
       - ollama:/root/.ollama
     tty: true
     restart: unless-stopped
+    healthcheck:
+      test: [ "CMD", "ollama", "list" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    networks:
+      - oauth2-network
+
+  # One-shot job: pulls the embedding model into the shared ollama volume, then exits
+  ollama-pull-models:
+    image: ollama/ollama:0.40.19
+    container_name: ollama-pull-models
+    depends_on:
+      ollama:
+        condition: service_healthy
+    environment:
+      OLLAMA_HOST: http://ollama:11434
+    entrypoint: [ "ollama", "pull", "mxbai-embed-large" ]
+    restart: "no"
     networks:
       - oauth2-network
 

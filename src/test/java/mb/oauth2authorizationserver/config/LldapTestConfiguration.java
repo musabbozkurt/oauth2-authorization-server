@@ -1,5 +1,7 @@
 package mb.oauth2authorizationserver.config;
 
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.util.TestPropertyValues;
@@ -12,12 +14,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 @Slf4j
 @TestConfiguration(proxyBeanMethods = false)
+@NoArgsConstructor(access = AccessLevel.PRIVATE)
 public class LldapTestConfiguration {
 
     private static final LLdapContainer lldapContainer;
 
     static {
-        lldapContainer = new LLdapContainer(DockerImageName.parse("lldap/lldap:2025-12-12"))
+        lldapContainer = new LLdapContainer(DockerImageName.parse(TestContainerImages.LLDAP))
                 .withEnv("LLDAP_JWT_SECRET", "superSecretJwtTokenForTestingPurposesOnly123")
                 .withEnv("LLDAP_LDAP_USER_PASS", "password")
                 .withReuse(true);

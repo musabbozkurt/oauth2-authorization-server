@@ -80,6 +80,20 @@
 5. The test will pause until you connect your debugger. Once connected, you can use breakpoints and step through your
    code.
 
+#### SonarQube test method names
+
+The Maven SonarQube scanner ignores `java:S100` for Java files under `src/test`, allowing descriptive test method
+names with underscores while retaining the rule for production code. Other rules still apply to tests.
+
+SonarQube for IntelliJ does not read this exclusion from `pom.xml`. For connected mode, configure the same **Ignore
+Issues on Multiple Criteria** exclusion on the SonarQube server (rule `java:S100`, file pattern
+`src/test/**/*.java`) and synchronize the IDE binding.
+
+For a centralized standalone IDE setting without source annotations, open **Settings > Tools > SonarQube for IDE
+Rules**, find `java:S100` ("Method names should comply with a naming convention"), uncheck it, and apply. Reanalyze
+files to refresh existing issues. This IDE-wide setting disables the rule for both tests and production code in all
+standalone projects; the Maven scanner retains its test-only exclusion.
+
 #### How to Run and Test with CDC (Class Data Sharing)
 
 - Java 27+ should be installed

@@ -3,26 +3,29 @@ package mb.oauth2authorizationserver.config.ai;
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
+import mb.oauth2authorizationserver.config.TestContainerImages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.client.ChatClientRequest;
 import org.springframework.ai.chat.client.ChatClientResponse;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.client.advisor.SafeGuardAdvisor;
+import org.springframework.ai.chat.client.advisor.api.Advisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisor;
 import org.springframework.ai.chat.client.advisor.api.CallAdvisorChain;
 import org.springframework.ai.chat.client.advisor.vectorstore.QuestionAnswerAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
-import org.springframework.ai.chat.memory.InMemoryChatMemoryRepository;
-import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.document.Document;
 import org.springframework.ai.ollama.OllamaChatModel;
 import org.springframework.ai.ollama.OllamaEmbeddingModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.ai.ollama.api.OllamaChatOptions;
+import org.springframework.ai.ollama.api.OllamaEmbeddingOptions;
 import org.springframework.ai.ollama.api.OllamaModel;
+import org.springframework.ai.session.DefaultSessionService;
+import org.springframework.ai.session.InMemorySessionRepository;
+import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.ai.vectorstore.SearchRequest;
 import org.springframework.ai.vectorstore.SimpleVectorStore;
 import org.springframework.ai.vectorstore.VectorStore;
@@ -82,26 +85,42 @@ import static org.assertj.core.api.Assertions.assertThat;
  * }</pre>
  * </p>
  */
+@Slf4j
 @Disabled("For local testing only")
 @SpringBootTest(classes = RedisTestConfiguration.class)
 class SpringAILiveTest {
 
     @ServiceConnection
     @SuppressWarnings("unused")
-    private static final OllamaContainer ollamaContainer = new OllamaContainer("ollama/ollama:0.40.15")
+    private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
             .withReuse(true);
 
-    private static final ChatMemory chatMemory = MessageWindowChatMemory.builder().chatMemoryRepository(new InMemoryChatMemoryRepository()).build();
+    private static final String EMBEDDING_MODEL = "mxbai-embed-large";
+
+    private static final SessionService sessionService = DefaultSessionService.builder()
+            .sessionRepository(InMemorySessionRepository.builder().build())
+            .build();
     private static ChatClient chatClient;
     private static VectorStore vectorStore;
 
     @BeforeAll
-    static void setUp() {
-        var ollamaApi = new OllamaApi.Builder().build();
+    static void setUp() throws Exception {
+        ollamaContainer.start();
+        String installedModels = ollamaContainer.execInContainer("ollama", "list").getStdout();
+        for (String model : List.of(OllamaModel.MISTRAL.id(), EMBEDDING_MODEL)) {
+            if (!installedModels.contains(model)) {
+                log.info("Pulling Ollama model '{}' (large download, may take several minutes)...", model);
+                var result = ollamaContainer.execInContainer("ollama", "pull", model);
+                assertThat(result.getExitCode()).as("ollama pull %s: %s", model, result.getStderr()).isZero();
+                log.info("Pulled Ollama model '{}'", model);
+            }
+        }
+
+        var ollamaApi = OllamaApi.builder().baseUrl(ollamaContainer.getEndpoint()).build();
 
         var chatModel = OllamaChatModel.builder()
                 .ollamaApi(ollamaApi)
-                .defaultOptions(
+                .options(
                         OllamaChatOptions.builder()
                                 .model(OllamaModel.MISTRAL)
                                 .temperature(0.9)
@@ -109,7 +128,10 @@ class SpringAILiveTest {
                 .build();
         chatClient = ChatClient.create(chatModel);
 
-        vectorStore = SimpleVectorStore.builder(OllamaEmbeddingModel.builder().ollamaApi(ollamaApi).build()).build();
+        vectorStore = SimpleVectorStore.builder(OllamaEmbeddingModel.builder()
+                .ollamaApi(ollamaApi)
+                .options(OllamaEmbeddingOptions.builder().model(EMBEDDING_MODEL).build())
+                .build()).build();
 
         Document bgDocument = new Document("The World is Big", Map.of("country", "Bulgaria"));
         Document nlDocument = new Document("The World is Big", Map.of("country", "Netherlands"));
@@ -119,11 +141,12 @@ class SpringAILiveTest {
 
     @Test
     void givenMessageChatMemoryAdvisor_WhenAskingChatToIncrementTheResponseWithNewName_ThenNamesFromTheChatHistoryExistInResponse() {
-        MessageChatMemoryAdvisor chatMemoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory).build();
+        List<Advisor> chatMemoryAdvisor = SessionAdvisors.builder(sessionService).build();
 
         String responseContent = chatClient.prompt()
                 .user("Add this name to a list and return all the values: Bob")
                 .advisors(chatMemoryAdvisor)
+                .advisors(SessionAdvisors.session("default"))
                 .call()
                 .content();
 
@@ -133,6 +156,7 @@ class SpringAILiveTest {
         responseContent = chatClient.prompt()
                 .user("Add this name to a list and return all the values: John")
                 .advisors(chatMemoryAdvisor)
+                .advisors(SessionAdvisors.session("default"))
                 .call()
                 .content();
 
@@ -143,6 +167,7 @@ class SpringAILiveTest {
         responseContent = chatClient.prompt()
                 .user("Add this name to a list and return all the values: Anna")
                 .advisors(chatMemoryAdvisor)
+                .advisors(SessionAdvisors.session("default"))
                 .call()
                 .content();
 
@@ -154,12 +179,12 @@ class SpringAILiveTest {
 
     @Test
     void givenMessageChatMemoryAdvisorWithConversationId_WhenAskingChatToIncrementTheResponseWithNewNameThenOnlyRecentNamesFromTheChatHistoryExistInResponse() {
-        MessageChatMemoryAdvisor chatMemoryAdvisor = MessageChatMemoryAdvisor.builder(chatMemory).build();
+        List<Advisor> chatMemoryAdvisor = SessionAdvisors.builder(sessionService).build();
 
         String responseContent = chatClient.prompt()
                 .user("Add this name to a list and return all the values: Bob")
                 .advisors(chatMemoryAdvisor)
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, "test-conversation-123"))
+                .advisors(SessionAdvisors.session("test-conversation-123"))
                 .call()
                 .content();
 
@@ -169,7 +194,7 @@ class SpringAILiveTest {
         responseContent = chatClient.prompt()
                 .user("Add this name to a list and return all the values: John")
                 .advisors(chatMemoryAdvisor)
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, "test-conversation-123"))
+                .advisors(SessionAdvisors.session("test-conversation-123"))
                 .call()
                 .content();
 
@@ -180,7 +205,7 @@ class SpringAILiveTest {
         responseContent = chatClient.prompt()
                 .user("Add this name to a list and return all the values: Anna")
                 .advisors(chatMemoryAdvisor)
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, "test-conversation-123"))
+                .advisors(SessionAdvisors.session("test-conversation-123"))
                 .call()
                 .content();
 

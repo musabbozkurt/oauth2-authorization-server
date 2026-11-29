@@ -4,6 +4,7 @@ import lombok.extern.slf4j.Slf4j;
 import mb.oauth2authorizationserver.base.BaseUnitTest;
 import mb.oauth2authorizationserver.config.LgtmStackTestConfiguration;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
+import mb.oauth2authorizationserver.config.TestContainerImages;
 import mb.oauth2authorizationserver.config.TestSecurityConfig;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -52,7 +53,7 @@ import static org.assertj.core.api.Assertions.assertThat;
         properties = {
                 "spring.main.allow-bean-definition-overriding=true",
                 "spring.ai.ollama.chat.model=" + AiMemoryControllersIntegrationTest.CHAT_MODEL,
-                "spring.ai.ollama.embedding.options.model=" + AiMemoryControllersIntegrationTest.EMBEDDING_MODEL
+                "spring.ai.ollama.embedding.model=" + AiMemoryControllersIntegrationTest.EMBEDDING_MODEL
         }
 )
 class AiMemoryControllersIntegrationTest extends BaseUnitTest {
@@ -60,7 +61,7 @@ class AiMemoryControllersIntegrationTest extends BaseUnitTest {
     static final String CHAT_MODEL = "llama3.2:1b";
     static final String EMBEDDING_MODEL = "nomic-embed-text";
 
-    private static final OllamaContainer ollamaContainer = new OllamaContainer("ollama/ollama:0.40.15")
+    private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
             .withReuse(true);
 
     // Starts the container and pulls the models before the Spring context is created
@@ -190,7 +191,7 @@ class AiMemoryControllersIntegrationTest extends BaseUnitTest {
         EmbeddingModel embeddingModel() {
             return OllamaEmbeddingModel.builder()
                     .ollamaApi(OllamaApi.builder().baseUrl(ollamaContainer.getEndpoint()).build())
-                    .defaultOptions(OllamaEmbeddingOptions.builder().model(EMBEDDING_MODEL).build())
+                    .options(OllamaEmbeddingOptions.builder().model(EMBEDDING_MODEL).build())
                     .build();
         }
     }

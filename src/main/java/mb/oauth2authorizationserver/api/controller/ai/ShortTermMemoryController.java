@@ -1,9 +1,11 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
-import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.session.EventFilter;
+import org.springframework.ai.session.SessionEvent;
+import org.springframework.ai.session.SessionService;
+import org.springframework.ai.session.advisor.SessionAdvisors;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -13,39 +15,53 @@ import java.util.List;
 @RestController
 public class ShortTermMemoryController {
 
-    private final ChatClient chatClient;
-    private final ChatMemory chatMemory;
+    private static final int MAX_MESSAGES = 10;
 
-    public ShortTermMemoryController(ChatClient.Builder builder, ChatMemory chatMemory) {
+    private final ChatClient chatClient;
+    private final SessionService sessionService;
+
+    public ShortTermMemoryController(ChatClient.Builder builder, SessionService sessionService) {
         this.chatClient = builder
-                .defaultAdvisors(MessageChatMemoryAdvisor.builder(chatMemory).build())
+                .defaultAdvisors(SessionAdvisors.builder(sessionService)
+                        .memory(memory -> memory.eventFilter(EventFilter.lastN(MAX_MESSAGES)))
+                        .build())
                 .build();
-        this.chatMemory = chatMemory;
+        this.sessionService = sessionService;
     }
 
     @GetMapping("/short-term")
     public String memory(@RequestParam String prompt, @RequestParam(defaultValue = "default") String conversationId) {
         return chatClient.prompt()
                 .user(prompt)
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
+                .advisors(SessionAdvisors.session(conversationId))
                 .call()
                 .content();
     }
 
     @GetMapping("/history")
     public List<Message> history(@RequestParam(defaultValue = "default") String conversationId) {
-        return chatMemory.get(conversationId);
+        return recentMessages(conversationId);
     }
 
     @GetMapping("/short-history")
     public List<String> shortHistory(@RequestParam(defaultValue = "default") String conversationId) {
-        return chatMemory.get(conversationId).stream()
+        return recentMessages(conversationId).stream()
                 .map(m -> m.getMessageType() + ": " + m.getText())
                 .toList();
     }
 
     @GetMapping("/clear")
     public void clear(@RequestParam(defaultValue = "default") String conversationId) {
-        chatMemory.clear(conversationId);
+        sessionService.delete(conversationId);
+    }
+
+    private List<Message> recentMessages(String conversationId) {
+        if (sessionService.findById(conversationId) == null) {
+            return List.of();
+        }
+        return sessionService.getEvents(conversationId, EventFilter.lastN(MAX_MESSAGES)).stream()
+                .filter(SessionEvent::hasMessage)
+                .map(SessionEvent::getMessage)
+                .toList();
     }
 }

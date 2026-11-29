@@ -18,7 +18,7 @@ public class LgtmStackTestConfiguration {
     @ServiceConnection
     @Bean(destroyMethod = "stop")
     public LgtmStackContainer lgtmStackContainer() {
-        LgtmStackContainer lgtm = new LgtmStackContainer("grafana/otel-lgtm:0.13.0")
+        LgtmStackContainer lgtm = new LgtmStackContainer(TestContainerImages.LGTM)
                 .withExposedPorts(3000, 4317, 4318)
                 .withEnv("OTEL_METRIC_EXPORT_INTERVAL", "500")
                 .waitingFor(

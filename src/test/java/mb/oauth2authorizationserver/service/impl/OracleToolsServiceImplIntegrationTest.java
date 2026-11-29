@@ -6,6 +6,7 @@ import mb.oauth2authorizationserver.api.request.ScriptGenerationRequest;
 import mb.oauth2authorizationserver.api.response.ScriptGenerationResponse;
 import mb.oauth2authorizationserver.config.PostgresTestContainer;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
+import mb.oauth2authorizationserver.config.TestContainerImages;
 import mb.oauth2authorizationserver.service.OracleToolsService;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -48,7 +49,7 @@ class OracleToolsServiceImplIntegrationTest {
     private static final PostgreSQLContainer postgres = PostgresTestContainer.instance();
 
     @Container
-    private static final OracleContainer oracle = new OracleContainer(DockerImageName.parse("gvenzl/oracle-free:23-slim-faststart"))
+    private static final OracleContainer oracle = new OracleContainer(DockerImageName.parse(TestContainerImages.ORACLE))
             .withUsername("testuser")
             .withPassword("testpass")
             .withReuse(true);
