@@ -71,7 +71,7 @@ public class RedisChatMemoryController {
     @GetMapping("/history/{conversationId}")
     public Map<String, Object> getHistory(@PathVariable String conversationId) {
         List<SessionEvent> events = sessionService.findById(conversationId) == null ? List.of() : sessionService.getEvents(conversationId);
-        List<Map<String, String>> history = (events).stream()
+        List<Map<String, String>> history = events.stream()
                 .filter(SessionEvent::hasMessage)
                 .map(SessionEvent::getMessage)
                 .map(msg -> Map.of("type", msg.getMessageType().name(), "content", Objects.requireNonNullElse(msg.getText(), "")))
