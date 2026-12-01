@@ -39,7 +39,7 @@ public class SchedulerInitializer {
         log.info("Registering Oracle CQN listener for query [{}]", REGISTERED_QUERY);
         try (Connection connection = dataSource.getConnection()) {
             OracleConnection oracleConnection = connection.unwrap(OracleConnection.class);
-            registration = oracleConnection.registerDatabaseChangeNotification(buildProperties());
+            registration = oracleConnection.registerDatabaseChangeNotification(buildProperties(), oracleCqnListener);
             registration.addListener(oracleCqnListener);
 
             try (Statement statement = oracleConnection.createStatement()) {
