@@ -1,100 +1,115 @@
 # AI PR Reviewer
 
-Reviews every pull request and posts **inline comments on the changed lines**.
+Reviews new, build-tested pull request revisions and posts only new, actionable findings.
 
 ## Flow
 
 ```mermaid
 flowchart TD
-    A[PR opened / updated] --> B{Fork or Dependabot PR?}
-    B -- yes --> Z[Skip: no secrets available]
-    B -- no --> C[Run PMD + SpotBugs/FindSecBugs + Gitleaks]
-    C --> D{Any AI API key set?}
-    D -- no --> E[Install Ollama + pull model]
-    D -- yes --> F[Use the cheapest provider with a key<br/>Gemini, Perplexity, OpenAI, Claude]
-    E --> G[review_agent.py]
-    F --> G
-    G --> H[Fetch PR diff and keep only added lines]
-    H --> I[PMD / SpotBugs / Gitleaks findings on changed lines]
-    H --> J[LLM review per chunk<br/>tagged high / medium / low]
-    H --> K[Sonar issues, optional<br/>tagged Sonar]
-    I --> L[Merge and de-duplicate]
-    J --> L
-    K --> L
-    L --> M[Post one PR review with inline comments]
-    M -. rejected by GitHub .-> N[Fallback: single PR comment]
-    M --> S[Resolve stale threads<br/>only if the finding is gone]
-    S --> X[review_fix_agent.py<br/>fix open comments, compile, push ai-fix commit]
-    X -- push re - triggers the workflow --> A
+    A[Non-bot PR commit] --> B[Java CI with Maven]
+    B -- failure or cancellation --> Z[No AI review]
+    B -- success --> C{Current, open, non-draft, same-repo PR?}
+    C -- no --> Z
+    C -- yes --> D{Already reviewed or only ignored changes?}
+    D -- yes --> Z
+    D -- no --> E[Static analysis and AI review]
+    E --> F[Filter confidence, severity, duplicates and added lines]
+    F --> G{New actionable findings?}
+    G -- no --> H[Record commit status without a PR comment]
+    G -- yes --> I[Post at most 5 inline findings]
+    I --> H
+    H --> J{New, fixable Java findings and App token?}
+    J -- no --> K[Done]
+    J -- yes --> L[Propose single-line fixes and compile-check]
+    L --> M[Full Maven package build including tests]
+    M -- failure or timeout --> N[No commit or push]
+    M -- success --> O{PR revision still unchanged?}
+    O -- no --> N
+    O -- yes --> P[Commit only fixed files and push]
+    P --> Q[Normal CI runs; no recursive AI review]
 ```
 
-## Where a comment comes from
+The reviewer runs on successful `workflow_run` completions of **Java CI with Maven**, not directly on every push.
+Bot-triggered builds, `ai-fix:` commits, stale heads, forks, drafts, and closed PRs are skipped. The normal CI workflow
+also runs when a draft is marked ready for review.
 
-| Comment starts with                       | Source                                                                                  |
-|-------------------------------------------|-----------------------------------------------------------------------------------------|
-| `**[Static analysis]**`                   | PMD rules in `pmd-ruleset.xml` (fixed, rule-based)                                      |
-| `**[Security/bug analysis]**`             | SpotBugs + FindSecBugs on compiled code (SQL injection, path traversal, resource leaks) |
-| `**[Secret scan]**`                       | Gitleaks (secret values are redacted)                                                   |
-| `**[high]**`, `**[medium]**`, `**[low]**` | LLM (Ollama or one cloud provider): design, SOLID, security, bugs                       |
-| `**[Sonar ...]**`                         | SonarCloud/SonarQube, only if `SONAR_TOKEN` and `SONAR_PROJECT_KEY` are set             |
+Fully completed reviews are recorded as an **AI PR Reviewer** commit status, including reviews with no findings, so
+rerunning CI for the same head does not create another review. Reviews where diff chunks were skipped for size or time
+limits are not recorded, so they stay eligible for another review. An API/model failure fails the review step instead of
+posting an error comment or marking the revision reviewed.
 
-## Files
+Because `workflow_run` uses the default branch's workflow, these changes must reach the default branch before they
+take effect. Reviewer scripts, tests and PMD rules are copied from that trusted checkout before checking out the exact
+PR head.
 
-| File                                   | Purpose                                                   |
-|----------------------------------------|-----------------------------------------------------------|
-| `.github/workflows/ai-pr-reviewer.yml` | Triggers on PRs, runs PMD, sets up Ollama, runs the agent |
-| `docs/agent/review_agent.py`           | Parses the diff, calls the LLM, posts the review          |
-| `docs/agent/review_fix_agent.py`       | Fixes open comments, compiles, pushes an `ai-fix:` commit |
-| `docs/agent/pmd-ruleset.xml`           | Java, Spring Boot, SOLID and layering rules               |
+## Comment policy
 
-## Configuration
+- AI comments require **high/medium severity**, confidence **8/10 or higher**, an exact added-code match, a concrete
+  failing scenario, and a minimal fix. No style, naming, design-pattern, SOLID/DRY, dependency-upgrade or speculative
+  refactoring advice.
+- PMD posts only priority **1-2** findings. SpotBugs/FindSecBugs posts priority **1-2** bugs, excluding known noisy
+  Spring/exposure rules. Sonar posts only major-or-higher bugs and vulnerabilities. Gitleaks reports are redacted.
+- Sources share one comment per added line, with at most **5 new inline comments per run**. Open bot findings are
+  de-duplicated by the same line, rule IDs within 10 lines, and a stable path/code fingerprint, even when the wording or
+  line shifts.
+  Failure to list existing threads prevents publication rather than risking duplicate comments.
+- No empty reviews, generic summary-only reviews, unplaced advice, fallback PR comments, or automatic
+  "resolved" replies. Outdated threads are left for a human: changed code alone does not prove a finding was fixed.
 
-All AI providers are optional. If several keys are set, only the **cheapest** provider is used (order: Gemini,
-Perplexity, OpenAI, Claude, by default model price). With no key at all, free local Ollama is used.
+Provider API keys are passed only to the review, install and fix steps, never to the analysis step that builds PR code.
 
-| Setting (repo secret)                                  | Default             | Notes                              |
-|--------------------------------------------------------|---------------------|------------------------------------|
-| `OPENAI_API_KEY` / `OPENAI_MODEL`                      | `gpt-4o`            | ChatGPT                            |
-| `GEMINI_API_KEY` / `GEMINI_MODEL`                      | `gemini-2.0-flash`  | Google Gemini                      |
-| `ANTHROPIC_API_KEY` / `ANTHROPIC_MODEL`                | `claude-sonnet-4-5` | Claude                             |
-| `PERPLEXITY_API_KEY` / `PERPLEXITY_MODEL`              | `sonar`             | Perplexity (OpenAI-compatible API) |
-| `OLLAMA_MODEL`                                         | `qwen2.5-coder:3b`  | Fallback when no key is set        |
-| `SONAR_TOKEN` / `SONAR_PROJECT_KEY` / `SONAR_HOST_URL` | not set             | Optional Sonar issues              |
+## Auto-fix and build gate
 
-Notes, auto-fix and the review all use that provider. Model names are examples: set `*_MODEL` to any model your account
-has access to.
+`review_fix_agent.py` considers **only findings posted by the current run** (matched by path, line and fingerprint), not
+historical open comments.
+Secret findings and changes that cannot safely be made on one line are left for a human.
 
-## Stale comments
+Each proposal is compile-checked, reverting proposals that fail. Before committing or pushing any retained fixes,
+the agent runs the same Maven build command as the CI build step:
 
-After posting the review, the agent looks at its own review threads that GitHub marks **outdated** (the commented code
-changed or was removed). If the finding is **gone** (no new comment with the same rule or text within 10 lines), it
-replies with a one-sentence LLM note (`✅ Resolved: ...`) and resolves the thread. If the finding is **still reported**,
-the old thread stays open and the new review comments on the new code. Unchanged code keeps its open thread.
+```bash
+mvn -B package --file pom.xml
+```
 
-**Setup:** GitHub does not let the default `GITHUB_TOKEN` resolve threads or trigger new runs on push, so the workflow
-mints a short-lived GitHub App token (`actions/create-github-app-token`) from the variable `APP_ID` and the secret
-`APP_PRIVATE_KEY` (same as `dependency-update.yml`). The app must be installed on this repo with **Pull requests: Read
-and write** and **Contents: Read and write**. Without it the agent logs a hint, leaves threads open and skips auto-fix.
+This includes tests; a successful `compile` is **not** enough. Build failure, cancellation, timeout, a changed PR head,
+or tracked changes made during the build prevent publication. Only the explicitly fixed Java files are staged.
+The agent never force-pushes. Docker publishing and dependency-graph submission remain in normal CI after the push;
+they are not run against unpushed fixes.
 
-## Auto-fix
+The fix step is capped at **25 minutes**, with a **90-second proposal budget** (`FIX_TIME_BUDGET`). At most **2
+`ai-fix:` commits per PR** are allowed. The review job, including analysis and the full build, is capped at **45
+minutes**.
 
-`review_fix_agent.py` runs after the review:
+Auto-fix needs the repository variable `APP_ID` and secret `APP_PRIVATE_KEY` for an installed GitHub App with
+**Contents: Read and write** and **Pull requests: Read and write**. Without it reviews still work, but fixes are not
+pushed. The workflow token needs pull-request write and commit-status write permissions.
 
-1. Takes up to 5 open, current bot comments on `.java` files (secret findings are skipped, they need a human).
-2. Asks the model for a replacement of the flagged **single line** and runs `mvn compile`; fixes that do not compile
-   are reverted.
-3. Commits `ai-fix: ...` and pushes with the app token, which re-triggers the workflow. The next run re-checks the code:
-   fixed findings are resolved, remaining ones are kept and commented again.
+## Providers
 
-Safety limits: at most 2 `ai-fix:` rounds per PR, 90 s budget (`FIX_TIME_BUDGET`), 4 min step timeout. Multi-line
-problems (for example try-with-resources) are left for a human.
+All AI providers are optional. If several keys are configured, only the first provider below is used.
+With no cloud API key, free local Ollama is used.
 
-## Limits
+| API key secret       | Model environment variable | Default model       |
+|----------------------|----------------------------|---------------------|
+| `GEMINI_API_KEY`     | `GEMINI_MODEL`             | `gemini-2.0-flash`  |
+| `PERPLEXITY_API_KEY` | `PERPLEXITY_MODEL`         | `sonar`             |
+| `OPENAI_API_KEY`     | `OPENAI_MODEL`             | `gpt-4o`            |
+| `ANTHROPIC_API_KEY`  | `ANTHROPIC_MODEL`          | `claude-sonnet-4-5` |
+| None                 | `OLLAMA_MODEL`             | `qwen2.5-coder:3b`  |
 
-- Large diffs are split by file into chunks. Ollama reviews at most 2 chunks of about 5k characters, each cloud provider
-  at most 5 chunks of about 100k characters.
-- Speed: the tools and the Ollama setup run in parallel, and the model gets a time budget (`REVIEW_TIME_BUDGET`, default
-  150 s). Chunks left after the budget are not reviewed by the model and the review says so. Stale-thread notes use the
-  generic text once a quarter of the budget is spent. The job is capped at 14 minutes (the fix step is capped at 4).
-- Lockfiles, binaries, `docs/`, `.github/` (workflows) and `*.md` files are ignored.
-- CPU-only Ollama on GitHub runners is slow, and small models give shallower reviews.
+Optional Sonar integration uses `SONAR_TOKEN`, `SONAR_PROJECT_KEY`, and `SONAR_HOST_URL`.
+Model names are examples; set model environment variables to models available to your account.
+
+## Limits and local checks
+
+Lockfiles, binaries, `docs/`, `.github/`, Markdown, and files with no added lines are ignored.
+Cloud review is limited to 5 chunks of approximately 100k characters; Ollama to 2 chunks of approximately 5k characters.
+The AI review has a 150-second default budget (`REVIEW_TIME_BUDGET`); partial coverage is reported in Actions logs and,
+when findings are posted, the review body.
+
+With the workflow's Python dependencies installed and Node.js available, run the mocked regression tests without
+calling an AI provider, posting reviews, building Maven, or pushing:
+
+```bash
+python -m unittest discover -s docs/agent -p 'test_*.py'
+```

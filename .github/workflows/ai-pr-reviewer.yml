@@ -1,36 +1,102 @@
 name: AI Pull Request Reviewer
 
 on:
-  pull_request:
-    types: [ opened, synchronize ] # Fires when a PR is created or new code is pushed
+  workflow_run:
+    workflows: [ "Java CI with Maven" ]
+    types: [ completed ]
 
 concurrency:
-  group: ai-pr-review-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  group: ai-pr-review-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
 
 jobs:
-  review:
-    # Fork PRs and Dependabot PRs don't get access to repository secrets
-    if: github.event.pull_request.head.repo.full_name == github.repository && github.actor != 'dependabot[bot]'
+  eligibility:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'pull_request' &&
+      github.event.workflow_run.actor.type != 'Bot' &&
+      github.event.workflow_run.pull_requests[0] != null
     runs-on: ubuntu-latest
-    timeout-minutes: 14
     permissions:
-      pull-requests: write # Essential permission allowing the script to comment on your PRs
       contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      review: ${{ steps.context.outputs.review }}
+      number: ${{ steps.context.outputs.number }}
+      head: ${{ steps.context.outputs.head }}
+    steps:
+      - name: Check PR and previous review status
+        id: context
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const run = context.payload.workflow_run;
+            const number = run.pull_requests[0].number;
+            const { data: pr } = await github.rest.pulls.get({ ...context.repo, pull_number: number });
+            if (pr.state !== 'open' || pr.draft ||
+                pr.head.repo?.full_name !== process.env.GITHUB_REPOSITORY ||
+                pr.head.sha !== run.head_sha ||
+                run.head_commit.message.startsWith('ai-fix:')) {
+              core.info('Skipping draft, fork, closed, stale, or automatic-fix PR revision.');
+              return;
+            }
+            const files = await github.paginate(github.rest.pulls.listFiles, {
+              ...context.repo, pull_number: number, per_page: 100
+            });
+            const ignored = /(\.lock$|package-lock\.json$|\.(png|jpe?g|gif|svg|ico|jar|class|pdf|zip)$|(^|\/)(docs|\.github)\/|\.md$)/;
+            if (!files.some(file => file.additions > 0 && !ignored.test(file.filename))) {
+              core.info('No reviewable added lines; skipping reviewer setup.');
+              return;
+            }
+            const statuses = await github.paginate(github.rest.repos.listCommitStatusesForRef, {
+              ...context.repo, ref: pr.head.sha, per_page: 100
+            });
+            if (statuses.some(status => status.context === 'AI PR Reviewer' && status.state === 'success')) {
+              core.info('This PR revision has already been reviewed.');
+              return;
+            }
+            core.setOutput('review', 'true');
+            core.setOutput('number', number);
+            core.setOutput('head', pr.head.sha);
+
+  review:
+    needs: eligibility
+    if: needs.eligibility.outputs.review == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      pull-requests: write
+      contents: read
+      statuses: write
 
     env:
       # All AI providers are optional. If several keys are set, only the cheapest provider is used (Gemini, Perplexity, OpenAI, Claude); with none, free local Ollama.
-      OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
-      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-      ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
-      PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
+      # Provider keys are passed only to the steps that need them, never to steps that build PR code.
       USE_OLLAMA: ${{ secrets.OPENAI_API_KEY == '' && secrets.GEMINI_API_KEY == '' && secrets.ANTHROPIC_API_KEY == '' && secrets.PERPLEXITY_API_KEY == '' }}
       OLLAMA_MODEL: qwen2.5-coder:3b
       OLLAMA_MODELS: /home/runner/.ollama-models # cached between runs; outside the workspace so Gitleaks skips it
+      PR_NUMBER: ${{ needs.eligibility.outputs.number }}
+      EXPECTED_HEAD_SHA: ${{ needs.eligibility.outputs.head }}
+      TESTCONTAINERS_REUSE_ENABLE: false
     steps:
+      # workflow_run is privileged: run reviewer scripts from the default branch, not from the PR.
+      - name: Check out trusted reviewer
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Preserve trusted reviewer scripts
+        run: |
+          REVIEW_AGENT_DIR="$RUNNER_TEMP/ai-reviewer"
+          cp -R docs/agent "$REVIEW_AGENT_DIR"
+          cp .github/workflows/ai-pr-reviewer.yml "$REVIEW_AGENT_DIR/ai-pr-reviewer.yml"
+          printf 'REVIEW_AGENT_DIR=%s\nREVIEW_FINDINGS=%s\n' \
+            "$REVIEW_AGENT_DIR" "$RUNNER_TEMP/ai-review-findings.json" >> "$GITHUB_ENV"
+
       - name: Create GitHub App token
         id: app-token
-        continue-on-error: true # the agent falls back to GITHUB_TOKEN (cannot resolve threads)
+        continue-on-error: true # reviews still work without automatic fixes
         uses: actions/create-github-app-token@v2
         with:
           app-id: ${{ vars.APP_ID }}
@@ -39,9 +105,9 @@ jobs:
       - name: Check out PR branch
         uses: actions/checkout@v7
         with:
-          ref: ${{ github.event.pull_request.head.ref }} # the fix agent pushes to this branch
+          ref: ${{ needs.eligibility.outputs.head }}
           fetch-depth: 0
-          token: ${{ steps.app-token.outputs.token || github.token }} # app pushes re-trigger this workflow
+          token: ${{ steps.app-token.outputs.token || github.token }}
 
       - name: Set up Python environment
         uses: actions/setup-python@v7
@@ -49,11 +115,16 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: |
           pip install langchain-core langchain-ollama langchain-openai requests
-          [ -n "$GEMINI_API_KEY" ] && pip install langchain-google-genai
-          [ -n "$ANTHROPIC_API_KEY" ] && pip install langchain-anthropic
-          true
+          if [ -n "$GEMINI_API_KEY" ]; then pip install langchain-google-genai; fi
+          if [ -n "$ANTHROPIC_API_KEY" ]; then pip install langchain-anthropic; fi
+
+      - name: Test reviewer safeguards
+        run: python -m unittest discover -s "$REVIEW_AGENT_DIR" -p 'test_*.py'
 
       - name: Set up JDK 27
         uses: actions/setup-java@v6
@@ -76,7 +147,7 @@ jobs:
           pmd() {
             curl -fsSL -o "$RUNNER_TEMP/pmd.zip" "https://github.com/pmd/pmd/releases/download/pmd_releases/${PMD_VERSION}/pmd-dist-${PMD_VERSION}-bin.zip"
             unzip -q "$RUNNER_TEMP/pmd.zip" -d "$RUNNER_TEMP"
-            "$RUNNER_TEMP/pmd-bin-${PMD_VERSION}/bin/pmd" check -d src -R docs/agent/pmd-ruleset.xml \
+            "$RUNNER_TEMP/pmd-bin-${PMD_VERSION}/bin/pmd" check -d src -R "$REVIEW_AGENT_DIR/pmd-ruleset.xml" \
               -f json -r "$RUNNER_TEMP/pmd-report.json" --no-cache --no-progress --no-fail-on-violation
           }
           spotbugs() {
@@ -119,9 +190,13 @@ jobs:
           GITLEAKS_VERSION: 8.30.1
 
       - name: Run LangChain Agent
+        id: review
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }} # Generated automatically by GitHub
-          RESOLVE_TOKEN: ${{ steps.app-token.outputs.token }} # app token resolves threads (GITHUB_TOKEN cannot)
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
           PMD_REPORT: ${{ runner.temp }}/pmd-report.json
           SPOTBUGS_REPORT: ${{ runner.temp }}/spotbugs.xml
           GITLEAKS_REPORT: ${{ runner.temp }}/gitleaks.json
@@ -129,17 +204,32 @@ jobs:
           SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY }}
           SONAR_HOST_URL: ${{ vars.SONAR_HOST_URL }} # Optional, defaults to https://sonarcloud.io
         timeout-minutes: 6
-        run: python -u docs/agent/review_agent.py
+        run: python -u "$REVIEW_AGENT_DIR/review_agent.py"
 
-      # Fixes open comments, pushes an "ai-fix:" commit; the push re-runs this workflow, which re-checks the fixes
-      # (fixed -> thread resolved, still present -> thread kept and a new comment added). Max 2 rounds per PR.
-      - name: Fix review comments
-        if: steps.app-token.outcome == 'success'
-        continue-on-error: true
-        timeout-minutes: 4
+      - name: Record reviewed revision without posting a PR comment
+        if: steps.review.outputs.complete == 'true'
+        uses: actions/github-script@v8
+        with:
+          script: |
+            await github.rest.repos.createCommitStatus({
+              ...context.repo,
+              sha: process.env.EXPECTED_HEAD_SHA,
+              state: 'success',
+              context: 'AI PR Reviewer',
+              description: 'Review finished; only new actionable findings are posted.',
+              target_url: `${process.env.GITHUB_SERVER_URL}/${process.env.GITHUB_REPOSITORY}/actions/runs/${process.env.GITHUB_RUN_ID}`
+            });
+
+      - name: Fix new findings, build with tests, then push
+        if: steps.app-token.outcome == 'success' && steps.review.outputs.has_findings == 'true'
+        timeout-minutes: 25
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: python -u docs/agent/review_fix_agent.py
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          PERPLEXITY_API_KEY: ${{ secrets.PERPLEXITY_API_KEY }}
+        run: python -u "$REVIEW_AGENT_DIR/review_fix_agent.py"
 
 # Step 3: Add Your Secret Key
 # 1. Go to your target repository on GitHub.com.
