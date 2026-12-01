@@ -360,6 +360,18 @@ docker run -d --restart=always -p 9000:9000 oauth2-authorization-server:latest
 
 ## Testing & Verification
 
+### Architecture rules
+
+`src/test/java/mb/oauth2authorizationserver/archunit/ArchitectureRulesArchTest.java` contains the architecture, naming,
+Spring, nullability, and JUnit conventions as individual ArchUnit `@ArchTest` rules. Existing architecture tests are
+retained in their original files.
+
+Run them without starting Spring or Docker:
+
+```bash
+./mvnw -Dtest=ArchitectureRulesArchTest test
+```
+
 ### Swagger UI
 
 - URL: http://localhost:9000/swagger-ui/index.html

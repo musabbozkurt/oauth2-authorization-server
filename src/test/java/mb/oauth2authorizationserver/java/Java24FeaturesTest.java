@@ -1,6 +1,7 @@
 package mb.oauth2authorizationserver.java;
 
 import lombok.Getter;
+import lombok.extern.slf4j.Slf4j;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
@@ -57,6 +58,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  *   - Removed Windows 32-bit x86 port
  * -----------------------------
  */
+@Slf4j
 class Java24FeaturesTest {
 
     // Gatherer that filters even numbers and maps them to their double value
@@ -73,7 +75,7 @@ class Java24FeaturesTest {
                 state1.addAll(state2);
                 return state1;
             },
-            (state, _) -> System.out.println("Total processed elements: " + state.size())
+            (state, _) -> log.info("Total processed elements: {}", state.size())
     );
 
     @Test
