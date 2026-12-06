@@ -18,17 +18,17 @@
     <properties>
         <java.version>27</java.version>
         <spring-ai.version>2.1.0</spring-ai.version>
-        <openai-java-client-okhttp.version>4.115.0</openai-java-client-okhttp.version>
+        <openai-java-client-okhttp.version>4.119.0</openai-java-client-okhttp.version>
         <spring-ai-agent-utils.version>0.14.0</spring-ai-agent-utils.version>
         <spring-ai-advisors-vector-store.version>2.0.0-M8</spring-ai-advisors-vector-store.version>
         <spring-ai-starter-typesafe.version>0.4.0</spring-ai-starter-typesafe.version>
-        <anthropic-java-client-okhttp.version>3.15.0</anthropic-java-client-okhttp.version>
+        <anthropic-java-client-okhttp.version>3.17.0</anthropic-java-client-okhttp.version>
         <redisson-spring-boot-starter.version>4.8.0</redisson-spring-boot-starter.version>
         <thymeleaf-extras-springsecurity6.version>3.1.7.RELEASE</thymeleaf-extras-springsecurity6.version>
         <mariadb-java-client.version>4.0.0</mariadb-java-client.version>
         <ojdbc17.version>23.26.4.0.0</ojdbc17.version>
         <archunit-junit5.version>1.5.1</archunit-junit5.version>
-        <taikai.version>3.0.1</taikai.version>
+        <taikai.version>3.1.0</taikai.version>
         <instancio-junit.version>6.2.2</instancio-junit.version>
         <springdoc-openapi-starter-webmvc-ui.version>3.2.1</springdoc-openapi-starter-webmvc-ui.version>
         <spring-boot-thin-layout.version>1.0.31.RELEASE</spring-boot-thin-layout.version>
@@ -37,7 +37,7 @@
         <protobuf.version>4.36.2</protobuf.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <webmagic-core.version>1.0.3</webmagic-core.version>
-        <software.amazon.awssdk.s3.version>2.59.14</software.amazon.awssdk.s3.version>
+        <software.amazon.awssdk.s3.version>2.60.0</software.amazon.awssdk.s3.version>
         <minio.version>9.0.4</minio.version>
         <okhttp-urlconnection.version>5.5.1</okhttp-urlconnection.version>
         <uap-java.version>1.6.1</uap-java.version>

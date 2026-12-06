@@ -66,7 +66,7 @@ services:
       - oauth2-network
 
   redis:
-    image: redis:8.12.0
+    image: redis:8.12.1
     container_name: redis
     ports:
       - "6379:6379"
@@ -110,7 +110,7 @@ services:
       - oauth2-network
 
   ollama:
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.21
     container_name: ollama
     ports:
       - "11434:11434"
@@ -128,7 +128,7 @@ services:
 
   # One-shot job: pulls the embedding model into the shared ollama volume, then exits
   ollama-pull-models:
-    image: ollama/ollama:0.40.19
+    image: ollama/ollama:0.40.21
     container_name: ollama-pull-models
     depends_on:
       ollama:
@@ -207,7 +207,7 @@ services:
       - oauth2-network
 
   grafana-lgtm:
-    image: 'grafana/otel-lgtm:0.41.2'
+    image: 'grafana/otel-lgtm:0.42.0'
     ports:
       - "3001:3000"   # Grafana UI
       - "4318:4318"   # OTLP HTTP receiver
