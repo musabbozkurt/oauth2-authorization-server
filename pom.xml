@@ -23,6 +23,7 @@
         <spring-ai-advisors-vector-store.version>2.0.0-M8</spring-ai-advisors-vector-store.version>
         <spring-ai-starter-typesafe.version>0.4.0</spring-ai-starter-typesafe.version>
         <anthropic-java-client-okhttp.version>3.18.0</anthropic-java-client-okhttp.version>
+        <spring-ai-acp-harness-client.version>0.9.0</spring-ai-acp-harness-client.version>
         <spring-ai-decision-guardrail.version>0.5.0</spring-ai-decision-guardrail.version>
         <redisson-spring-boot-starter.version>4.8.0</redisson-spring-boot-starter.version>
         <thymeleaf-extras-springsecurity6.version>3.1.7.RELEASE</thymeleaf-extras-springsecurity6.version>
@@ -251,6 +252,31 @@
             <groupId>org.springaicommunity</groupId>
             <artifactId>spring-ai-decision-guardrail</artifactId>
             <version>${spring-ai-decision-guardrail.version}</version>
+        </dependency>
+
+        <!-- ACP agent harness: drives Codex, Goose, OpenCode or any ACP registry agent; pick one with spring.ai.acp.harness.runtime -->
+        <dependency>
+            <groupId>org.springaicommunity</groupId>
+            <artifactId>spring-ai-acp-harness-client-boot-starter-codex</artifactId>
+            <version>${spring-ai-acp-harness-client.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springaicommunity</groupId>
+            <artifactId>spring-ai-acp-harness-client-boot-starter-goose</artifactId>
+            <version>${spring-ai-acp-harness-client.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springaicommunity</groupId>
+            <artifactId>spring-ai-acp-harness-client-boot-starter-opencode</artifactId>
+            <version>${spring-ai-acp-harness-client.version}</version>
+        </dependency>
+
+        <dependency>
+            <groupId>org.springaicommunity</groupId>
+            <artifactId>spring-ai-acp-harness-client-boot-starter-registry</artifactId>
+            <version>${spring-ai-acp-harness-client.version}</version>
         </dependency>
 
         <dependency>

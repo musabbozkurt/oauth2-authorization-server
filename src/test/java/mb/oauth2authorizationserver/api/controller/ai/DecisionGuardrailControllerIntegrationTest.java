@@ -50,13 +50,12 @@ import static org.assertj.core.api.Assertions.assertThat;
         },
         properties = {
                 "spring.main.allow-bean-definition-overriding=true",
-                "spring.ai.ollama.chat.model=llama3.2:1b",
+                "spring.ai.ollama.chat.model=" + DecisionGuardrailControllerIntegrationTest.MODEL,
                 "spring.ai.ollama.decision.model=d1-omni:600m"
         }
 )
 class DecisionGuardrailControllerIntegrationTest extends BaseUnitTest {
 
-    private static final String CHAT_MODEL = "llama3.2:1b";
     private static final String DECISION_MODEL = "d1-omni:600m";
     private static final String EMBEDDING_MODEL = "mxbai-embed-large";
     private static final String REFUSAL_MESSAGE = "I can only help with booking appointments. What day works for you?";
@@ -76,7 +75,7 @@ class DecisionGuardrailControllerIntegrationTest extends BaseUnitTest {
         String output = result.getStdout();
         log.info("Ollama models currently available:\n{}", output);
 
-        pullIfMissing(output, CHAT_MODEL);
+        pullIfMissing(output, MODEL);
         pullIfMissing(output, DECISION_MODEL);
         pullIfMissing(output, EMBEDDING_MODEL);
     }

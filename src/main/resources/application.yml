@@ -2,6 +2,8 @@ server:
   port: '9000'
 
 spring:
+  config:
+    import: classpath:acp-harness.yml
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:mariadb://localhost:3306/oauth2_authorization_server}
     username: ${DB_USERNAME:mb_test}
