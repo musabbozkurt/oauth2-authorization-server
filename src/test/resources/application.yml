@@ -30,6 +30,9 @@ spring:
     show-sql: true
 
   ai:
+    model:
+      # Spring AI 2.1.0's image options reference ImageModel.GPT_IMAGE_1_MINI, which openai-java 5.x removed
+      image: none
     openai:
       api-key: ${OPENAI_API_KEY:test-openai-api-key}
       chat:

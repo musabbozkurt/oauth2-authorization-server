@@ -2,7 +2,9 @@ package mb.oauth2authorizationserver.api.controller.ai;
 
 import com.openai.client.OpenAIClient;
 import com.openai.models.ChatModel;
+import com.openai.models.chat.completions.ChatCompletion;
 import com.openai.models.chat.completions.ChatCompletionCreateParams;
+import com.openai.models.chat.completions.ChatCompletionMessage;
 import com.openai.models.responses.Response;
 import com.openai.models.responses.ResponseCreateParams;
 import com.openai.models.responses.ResponseOutputItem;
@@ -39,11 +41,11 @@ public class OpenAISdkController {
         return openAIClient
                 .chat()
                 .completions()
-                .create(ChatCompletionCreateParams.builder().model(ChatModel.GPT_5_1).addUserMessage(message).build())
+                .create(ChatCompletionCreateParams.builder().model(ChatModel.GPT_5_5).addUserMessage(message).build())
                 .choices()
-                .getFirst()
-                .message()
-                .content()
+                .flatMap(choices -> choices.stream().findFirst())
+                .flatMap(ChatCompletion.Choice::message)
+                .flatMap(ChatCompletionMessage::content)
                 .orElse("");
     }
 
@@ -62,7 +64,7 @@ public class OpenAISdkController {
     public WebSearchResponse searchWithResponses(@RequestBody Map<String, String> request) {
         ResponseCreateParams params = ResponseCreateParams.builder()
                 .input(request.get("query"))
-                .model(ChatModel.GPT_5_1)
+                .model(ChatModel.GPT_5_5)
                 .addTool(WebSearchTool.builder()
                         .type(WebSearchTool.Type.WEB_SEARCH)
                         .build())
@@ -70,22 +72,22 @@ public class OpenAISdkController {
 
         Response response = openAIClient.responses().create(params);
 
-        var outputTexts = response.output().stream()
+        var outputTexts = response.output().orElse(List.of()).stream()
                 .filter(ResponseOutputItem::isMessage)
-                .flatMap(item -> item.asMessage().content().stream())
+                .flatMap(item -> item.asMessage().content().orElse(List.of()).stream())
                 .filter(ResponseOutputMessage.Content::isOutputText)
                 .map(ResponseOutputMessage.Content::asOutputText)
                 .toList();
 
         String text = outputTexts.stream()
-                .map(ResponseOutputText::text)
+                .map(out -> out.text().orElse(""))
                 .collect(Collectors.joining());
 
         List<Citation> citations = outputTexts.stream()
-                .flatMap(out -> out.annotations().stream())
+                .flatMap(out -> out.annotations().orElse(List.of()).stream())
                 .filter(ResponseOutputText.Annotation::isUrlCitation)
                 .map(ResponseOutputText.Annotation::asUrlCitation)
-                .map(c -> new Citation(c.title(), c.url()))
+                .map(c -> new Citation(c.title().orElse(""), c.url().orElse("")))
                 .toList();
 
         return new WebSearchResponse(text, citations);

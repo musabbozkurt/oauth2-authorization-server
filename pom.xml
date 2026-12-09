@@ -18,11 +18,12 @@
     <properties>
         <java.version>27</java.version>
         <spring-ai.version>2.1.0</spring-ai.version>
-        <openai-java-client-okhttp.version>4.119.0</openai-java-client-okhttp.version>
+        <openai-java-client-okhttp.version>5.0.1</openai-java-client-okhttp.version>
         <spring-ai-agent-utils.version>0.14.0</spring-ai-agent-utils.version>
         <spring-ai-advisors-vector-store.version>2.0.0-M8</spring-ai-advisors-vector-store.version>
         <spring-ai-starter-typesafe.version>0.4.0</spring-ai-starter-typesafe.version>
-        <anthropic-java-client-okhttp.version>3.17.0</anthropic-java-client-okhttp.version>
+        <anthropic-java-client-okhttp.version>3.18.0</anthropic-java-client-okhttp.version>
+        <spring-ai-decision-guardrail.version>0.5.0</spring-ai-decision-guardrail.version>
         <redisson-spring-boot-starter.version>4.8.0</redisson-spring-boot-starter.version>
         <thymeleaf-extras-springsecurity6.version>3.1.7.RELEASE</thymeleaf-extras-springsecurity6.version>
         <mariadb-java-client.version>4.0.0</mariadb-java-client.version>
@@ -34,17 +35,17 @@
         <spring-boot-thin-layout.version>1.0.31.RELEASE</spring-boot-thin-layout.version>
         <org.mapstruct.version>1.7.0.Beta1</org.mapstruct.version>
         <opentelemetry-logback-appender-1.0.version>2.34.0-alpha</opentelemetry-logback-appender-1.0.version>
-        <protobuf.version>4.36.2</protobuf.version>
+        <protobuf.version>4.37.0</protobuf.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <webmagic-core.version>1.0.3</webmagic-core.version>
-        <software.amazon.awssdk.s3.version>2.60.0</software.amazon.awssdk.s3.version>
+        <software.amazon.awssdk.s3.version>2.60.2</software.amazon.awssdk.s3.version>
         <minio.version>9.0.4</minio.version>
         <okhttp-urlconnection.version>5.5.1</okhttp-urlconnection.version>
         <uap-java.version>1.6.1</uap-java.version>
         <commons-io.version>2.22.0</commons-io.version>
         <commons-compress.version>1.28.0</commons-compress.version>
         <org.owasp.encoder.version>1.6.0</org.owasp.encoder.version>
-        <fastexcel.version>0.20.3</fastexcel.version>
+        <fastexcel.version>0.20.4</fastexcel.version>
         <langchain4j.version>1.24.1</langchain4j.version>
         <testcontainers-bom.version>2.0.5</testcontainers-bom.version>
         <jackson-bom.version>3.3.0</jackson-bom.version>
@@ -243,6 +244,13 @@
         <dependency>
             <groupId>dev.langchain4j</groupId>
             <artifactId>langchain4j-google-ai-gemini</artifactId>
+        </dependency>
+
+        <!-- The guard: an advisor that asks the decision model before the chat model runs -->
+        <dependency>
+            <groupId>org.springaicommunity</groupId>
+            <artifactId>spring-ai-decision-guardrail</artifactId>
+            <version>${spring-ai-decision-guardrail.version}</version>
         </dependency>
 
         <dependency>
