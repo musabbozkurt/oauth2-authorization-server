@@ -86,7 +86,7 @@ public class DecisionGuardrailController {
         } else if (Objects.isNull(response.getResult())) {
             return new Reply("Response result is null", GuardrailRefusal.isRefusal((ChatResponse) null));
         }
-        return new Reply(response.getResult().getOutput().getText(), GuardrailRefusal.isRefusal(response));
+        return new Reply(response.getResult().getOutput().getText(), GuardrailRefusal.isRefusal(response.getResult()));
     }
 
     // 4. See what the decision model thinks, without calling the chat model at all.
