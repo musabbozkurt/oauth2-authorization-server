@@ -19,6 +19,8 @@ import java.util.Base64;
 @Slf4j
 public abstract class BaseUnitTest {
 
+    public static final String MODEL = "llama3.2:1b";
+
     public static final String DEFAULT_TOKEN_ENDPOINT_URI = "/oauth2/token";
 
     private static final HttpMessageConverter<OAuth2AccessTokenResponse> accessTokenHttpResponseConverter = new OAuth2AccessTokenResponseHttpMessageConverter();

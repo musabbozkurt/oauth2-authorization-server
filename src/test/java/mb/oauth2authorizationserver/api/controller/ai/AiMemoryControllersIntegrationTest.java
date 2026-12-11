@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * {@link VectorMemoryController} and {@link ShortTermMemoryController} backed by free Ollama
  * models via Testcontainers. Disabled in CI because pulling and running models is heavy.
  * <p>
- * The chat model is {@value #CHAT_MODEL} and the embedding model is {@value #EMBEDDING_MODEL}.
+ * The chat model is {@value #MODEL} and the embedding model is {@value #EMBEDDING_MODEL}.
  */
 @Slf4j
 @Disabled("For local testing only")
@@ -52,13 +52,12 @@ import static org.assertj.core.api.Assertions.assertThat;
         },
         properties = {
                 "spring.main.allow-bean-definition-overriding=true",
-                "spring.ai.ollama.chat.model=" + AiMemoryControllersIntegrationTest.CHAT_MODEL,
+                "spring.ai.ollama.chat.model=" + AiMemoryControllersIntegrationTest.MODEL,
                 "spring.ai.ollama.embedding.model=" + AiMemoryControllersIntegrationTest.EMBEDDING_MODEL
         }
 )
 class AiMemoryControllersIntegrationTest extends BaseUnitTest {
 
-    static final String CHAT_MODEL = "llama3.2:1b";
     static final String EMBEDDING_MODEL = "nomic-embed-text";
 
     private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
@@ -71,7 +70,7 @@ class AiMemoryControllersIntegrationTest extends BaseUnitTest {
             String output = ollamaContainer.execInContainer("ollama", "list").getStdout();
             log.info("Ollama models currently available:\n{}", output);
 
-            for (String model : new String[]{CHAT_MODEL, EMBEDDING_MODEL}) {
+            for (String model : new String[]{MODEL, EMBEDDING_MODEL}) {
                 if (!output.contains(model)) {
                     log.info("Pulling {} model...", model);
                     ollamaContainer.execInContainer("ollama", "pull", model);

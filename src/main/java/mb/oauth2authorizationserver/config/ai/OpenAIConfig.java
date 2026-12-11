@@ -16,6 +16,7 @@ import org.springframework.ai.ollama.OllamaEmbeddingModel;
 import org.springframework.ai.ollama.api.OllamaApi;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.vectorstore.VectorStore;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
@@ -91,8 +92,10 @@ public class OpenAIConfig {
     @Bean
     @Primary
     @ConditionalOnMissingBean(EmbeddingModel.class)
-    public EmbeddingModel embeddingModel() {
-        return OllamaEmbeddingModel.builder().ollamaApi(OllamaApi.builder().build()).build();
+    public EmbeddingModel embeddingModel(ObjectProvider<OllamaApi> ollamaApi) {
+        return OllamaEmbeddingModel.builder()
+                .ollamaApi(ollamaApi.getIfAvailable(() -> OllamaApi.builder().build()))
+                .build();
     }
 
     /*

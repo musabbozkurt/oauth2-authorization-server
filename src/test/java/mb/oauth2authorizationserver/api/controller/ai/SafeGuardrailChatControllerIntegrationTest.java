@@ -50,12 +50,11 @@ import static org.assertj.core.api.Assertions.assertThat;
         },
         properties = {
                 "spring.main.allow-bean-definition-overriding=true",
-                "spring.ai.ollama.chat.model=llama3.2:1b"
+                "spring.ai.ollama.chat.model=" + SafeGuardrailChatControllerIntegrationTest.MODEL
         }
 )
 class SafeGuardrailChatControllerIntegrationTest extends BaseUnitTest {
 
-    private static final String MODEL = "llama3.2:1b";
     private static final String BLOCKED_RESPONSE = "Request blocked by safety policy.";
     private static final String PROMO_CODE = "AURORA25";
 

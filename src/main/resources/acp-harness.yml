@@ -1,0 +1,23 @@
+# ACP agent harness (see docs/agent/acp-harness/how_to.md). Imported from application.yml.
+spring:
+  ai:
+    acp:
+      harness:
+        # opencode | codex | goose | any ACP registry id (for example qwen-code)
+        runtime: ${SPRING_AI_ACP_HARNESS_RUNTIME:opencode}
+        # The agent's working directory; it must already exist.
+        workspace: ${AGENT_WORKSPACE:${java.io.tmpdir}}
+        timeout: 5m
+        # Read-only by default. The mode decides whether the agent asks, the policy decides the answer.
+        # `plan` suits codex and opencode; goose calls it `approve`.
+        mode: plan
+        on-unsupported: warn
+        permissions:
+          policy: deny
+        # Local Ollama through its OpenAI-compatible endpoint. The api-key is a placeholder, Ollama ignores it.
+        model: ${ACP_MODEL:llama3.2:1b}
+        provider:
+          id: ollama
+          api-type: openai
+          base-url: ${ACP_PROVIDER_BASE_URL:http://localhost:11434/v1}
+          api-key: ${ACP_PROVIDER_API_KEY:ollama}
