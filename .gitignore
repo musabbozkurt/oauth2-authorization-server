@@ -36,3 +36,6 @@ build/
 /keys/jwt.key
 /tmp/
 /.run-stats/
+
+# AI committee run checkpoints
+/checkpoints/

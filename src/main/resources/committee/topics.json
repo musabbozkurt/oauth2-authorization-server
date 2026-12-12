@@ -1,0 +1,86 @@
+[
+  {
+    "id": "talk",
+    "name": "Conference talk",
+    "context": "You review talks submitted to a conference for Java and Spring developers.",
+    "acceptAt": 4.0,
+    "rejectAt": 2.5,
+    "reviewers": [
+      {
+        "name": "trackFit",
+        "question": "does this talk belong in the track it was submitted to? 1 means the wrong track, 5 means a perfect fit."
+      },
+      {
+        "name": "audienceValue",
+        "question": "will Java and Spring developers get real value from this talk? 1 means not worth their hour, 5 means they will talk about it all day."
+      },
+      {
+        "name": "scheduleAppeal",
+        "question": "would an attendee pick this session from the schedule? Judge only the title and description. 1 means they would skip it, 5 means a must-see."
+      }
+    ]
+  },
+  {
+    "id": "pull-request",
+    "name": "Pull request",
+    "context": "You review pull requests submitted to a Java and Spring Boot codebase.",
+    "acceptAt": 4.0,
+    "rejectAt": 2.5,
+    "reviewers": [
+      {
+        "name": "codeQuality",
+        "question": "is the change readable, simple and consistent with the surrounding code? 1 means messy, 5 means exemplary."
+      },
+      {
+        "name": "security",
+        "question": "does the change avoid security problems such as injection, leaked secrets or missing authorization? 1 means clearly unsafe, 5 means no concerns."
+      },
+      {
+        "name": "maintainability",
+        "question": "is the change tested, documented and easy to evolve later? 1 means hard to maintain, 5 means easy to maintain."
+      }
+    ]
+  },
+  {
+    "id": "job-application",
+    "name": "Job application",
+    "context": "You screen applications for a senior Java backend engineer position. The review is blind: judge only what is written.",
+    "acceptAt": 4.0,
+    "rejectAt": 2.5,
+    "reviewers": [
+      {
+        "name": "skills",
+        "question": "do the stated skills match what the role needs? 1 means no match, 5 means a perfect match."
+      },
+      {
+        "name": "experience",
+        "question": "is the described experience deep and relevant enough for a senior role? 1 means far too junior, 5 means clearly senior."
+      },
+      {
+        "name": "cultureFit",
+        "question": "does the application show ownership, communication and collaboration? 1 means no signals, 5 means strong signals."
+      }
+    ]
+  },
+  {
+    "id": "feature-proposal",
+    "name": "Product feature proposal",
+    "context": "You review feature proposals for a developer platform before they enter the roadmap.",
+    "acceptAt": 4.0,
+    "rejectAt": 2.5,
+    "reviewers": [
+      {
+        "name": "userValue",
+        "question": "how much value will users get from this feature? 1 means almost none, 5 means high and broad value."
+      },
+      {
+        "name": "feasibility",
+        "question": "can a small team build this with the described scope? 1 means unrealistic, 5 means straightforward."
+      },
+      {
+        "name": "risk",
+        "question": "how low is the risk of the feature (security, cost, maintenance, scope creep)? 1 means very risky, 5 means very safe."
+      }
+    ]
+  }
+]

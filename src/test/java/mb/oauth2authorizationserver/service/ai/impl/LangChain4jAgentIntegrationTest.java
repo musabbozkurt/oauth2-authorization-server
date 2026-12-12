@@ -1,12 +1,10 @@
 package mb.oauth2authorizationserver.service.ai.impl;
 
-import lombok.extern.slf4j.Slf4j;
-import mb.oauth2authorizationserver.config.TestContainerImages;
+import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import mb.oauth2authorizationserver.config.ai.factory.AgentFactory;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
-import org.testcontainers.ollama.OllamaContainer;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -14,29 +12,21 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Runs a LangChain4j agent against a small tool-capable model in a Testcontainers Ollama.
  * Disabled by default because it pulls a model; remove @Disabled to run locally.
  */
-@Slf4j
 @Disabled("For local testing only")
 class LangChain4jAgentIntegrationTest {
 
     private static final String MODEL = "qwen3:0.6b";
-
-    private static final OllamaContainer OLLAMA = new OllamaContainer(TestContainerImages.OLLAMA).withReuse(true);
 
     private static AgentTools tools;
     private static WeatherTool weatherTool;
     private static AssistantAgent agent;
 
     @BeforeAll
-    static void setUp() throws Exception {
-        OLLAMA.start();
-        if (!OLLAMA.execInContainer("ollama", "list").getStdout().contains(MODEL)) {
-            log.info("Pulling Ollama model '{}'...", MODEL);
-            var result = OLLAMA.execInContainer("ollama", "pull", MODEL);
-            assertThat(result.getExitCode()).as("ollama pull %s: %s", MODEL, result.getStderr()).isZero();
-        }
+    static void setUp() {
+        OllamaTestContainer.start(MODEL);
         tools = new AgentTools();
         weatherTool = new WeatherTool();
-        agent = AgentFactory.create(AgentFactory.ollamaChatModel(OLLAMA.getEndpoint(), MODEL), tools, weatherTool);
+        agent = AgentFactory.create(AgentFactory.ollamaChatModel(OllamaTestContainer.get().getEndpoint(), MODEL), tools, weatherTool);
     }
 
     @Test

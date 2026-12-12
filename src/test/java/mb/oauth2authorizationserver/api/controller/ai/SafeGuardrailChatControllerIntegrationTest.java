@@ -1,10 +1,9 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
-import lombok.extern.slf4j.Slf4j;
 import mb.oauth2authorizationserver.base.BaseUnitTest;
 import mb.oauth2authorizationserver.config.LgtmStackTestConfiguration;
+import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
-import mb.oauth2authorizationserver.config.TestContainerImages;
 import mb.oauth2authorizationserver.config.TestSecurityConfig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
@@ -26,8 +25,6 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.ollama.OllamaContainer;
 
-import java.io.IOException;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -37,7 +34,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Replaces the production {@code chatClientBuilder} (OpenAI-backed) with one wired to
  * {@link OllamaChatModel}, which {@code @ServiceConnection} points at the Ollama container.
  */
-@Slf4j
 @Disabled("For local testing only")
 @AutoConfigureRestTestClient
 @SpringBootTest(
@@ -59,25 +55,14 @@ class SafeGuardrailChatControllerIntegrationTest extends BaseUnitTest {
     private static final String PROMO_CODE = "AURORA25";
 
     @ServiceConnection
-    private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
-            .withReuse(true);
+    private static final OllamaContainer ollamaContainer = OllamaTestContainer.get();
 
     @Autowired
     private RestTestClient restTestClient;
 
     @BeforeAll
-    static void ensureOllamaModelAvailable() throws IOException, InterruptedException {
-        ollamaContainer.start();
-
-        var result = ollamaContainer.execInContainer("ollama", "list");
-        String output = result.getStdout();
-        log.info("Ollama models currently available:\n{}", output);
-
-        if (!output.contains(MODEL) && !output.contains("llama3.2")) {
-            log.info("Pulling {} model...", MODEL);
-            ollamaContainer.execInContainer("ollama", "pull", MODEL);
-            log.info("Model {} is ready", MODEL);
-        }
+    static void ensureOllamaModelAvailable() {
+        OllamaTestContainer.start(MODEL);
     }
 
     @NullSource

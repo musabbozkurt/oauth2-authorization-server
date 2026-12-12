@@ -12,6 +12,7 @@ public enum OAuth2AuthorizationServerServiceErrorCode implements Serializable, E
     UNKNOWN_ERROR(HttpStatus.BAD_REQUEST),
     INVALID_VALUE(HttpStatus.BAD_REQUEST),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND),
+    COMMITTEE_TOPIC_NOT_FOUND(HttpStatus.NOT_FOUND),
     BAD_CREDENTIALS(HttpStatus.FORBIDDEN),
     ACCESS_DENIED(HttpStatus.FORBIDDEN),
     TOKEN_EXPIRED(HttpStatus.FORBIDDEN),
