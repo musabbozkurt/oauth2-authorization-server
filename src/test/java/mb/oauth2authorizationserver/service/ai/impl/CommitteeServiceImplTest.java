@@ -5,6 +5,7 @@ import mb.oauth2authorizationserver.exception.BaseException;
 import mb.oauth2authorizationserver.model.committee.CommitteeTopic;
 import mb.oauth2authorizationserver.model.committee.Submission;
 import mb.oauth2authorizationserver.model.enums.Verdict;
+import mb.oauth2authorizationserver.service.ai.tool.DatabaseTools;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -13,10 +14,13 @@ import org.springframework.ai.agent.checkpoint.FileCheckpointStore;
 import org.springframework.ai.agent.test.ScriptedChatModel;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.core.io.ClassPathResource;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -150,8 +154,33 @@ class CommitteeServiceImplTest {
         assertThatThrownBy(() -> service.review("unknown", "run-1", submission)).isInstanceOf(BaseException.class);
     }
 
+    @Test
+    void review_ShouldOfferDatabaseTools_WhenTopicUsesDatabase(@TempDir Path checkpoints) {
+        // Arrange
+        ScriptedChatModel model = new ScriptedChatModel().replyWhen("does the user exist", review(5)).replyWhen("does the client exist", review(5)).replyWhen("recent login history", review(4));
+
+        // Act
+        ReviewResponse response = service(model, checkpoints).review("access-request", "run-1", submission);
+
+        // Assertions
+        assertThat(response.verdict()).isEqualTo(Verdict.ACCEPTED);
+        assertThat(model.getPrompts()).hasSize(3).allSatisfy(prompt -> assertThat(toolNames(prompt)).contains("findUser", "findClient", "loginAttempts"));
+    }
+
+    @Test
+    void review_ShouldNotOfferTools_WhenTopicDoesNotUseDatabase(@TempDir Path checkpoints) {
+        // Arrange
+        ScriptedChatModel model = new ScriptedChatModel().replyWhen(TALK_TRACK, review(5)).replyWhen(TALK_AUDIENCE, review(5)).replyWhen(TALK_APPEAL, review(4));
+
+        // Act
+        service(model, checkpoints).review("talk", "run-1", submission);
+
+        // Assertions
+        assertThat(model.getPrompts()).allSatisfy(prompt -> assertThat(toolNames(prompt)).isEmpty());
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = {"talk", "pull-request", "job-application", "feature-proposal"})
+    @ValueSource(strings = {"talk", "pull-request", "job-application", "feature-proposal", "access-request"})
     void topics_ShouldBeValid_WhenLoadedFromJson(String id) {
         // Arrange
         // Act
@@ -165,7 +194,14 @@ class CommitteeServiceImplTest {
 
     private CommitteeServiceImpl service(ScriptedChatModel model, Path checkpoints) {
         FileCheckpointStore store = new FileCheckpointStore(checkpoints.toFile());
-        return new CommitteeServiceImpl(ChatClient.builder(model), topics, store);
+        return new CommitteeServiceImpl(ChatClient.builder(model), topics, store, new DatabaseTools(null, null, null));
+    }
+
+    private List<String> toolNames(Prompt prompt) {
+        if (prompt.getOptions() instanceof ToolCallingChatOptions options && options.getToolCallbacks() != null) {
+            return options.getToolCallbacks().stream().map(callback -> callback.getToolDefinition().name()).toList();
+        }
+        return List.of();
     }
 
     private String review(int score) {

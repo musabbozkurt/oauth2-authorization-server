@@ -1,11 +1,15 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import mb.oauth2authorizationserver.api.request.DatabaseQuestionRequest;
+import mb.oauth2authorizationserver.api.response.DatabaseAnswerResponse;
 import mb.oauth2authorizationserver.api.response.ReviewResponse;
 import mb.oauth2authorizationserver.model.committee.CommitteeTopic;
 import mb.oauth2authorizationserver.model.committee.Submission;
 import mb.oauth2authorizationserver.service.ai.CommitteeService;
 import mb.oauth2authorizationserver.service.ai.CommitteeTopicService;
+import mb.oauth2authorizationserver.service.ai.DatabaseQuestionService;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,6 +33,7 @@ public class CommitteeController {
 
     private final CommitteeService committeeService;
     private final CommitteeTopicService topicService;
+    private final DatabaseQuestionService databaseQuestionService;
 
     @GetMapping("/topics")
     public List<CommitteeTopic> topics() {
@@ -45,5 +50,10 @@ public class CommitteeController {
     @PostMapping("/{topic}/{runId}/decide")
     public ReviewResponse decide(@PathVariable String topic, @PathVariable String runId, @RequestParam boolean accept) {
         return committeeService.decide(topic, runId, accept);
+    }
+
+    @PostMapping("/ask")
+    public DatabaseAnswerResponse ask(@RequestBody @Valid DatabaseQuestionRequest request) {
+        return databaseQuestionService.ask(request.question());
     }
 }

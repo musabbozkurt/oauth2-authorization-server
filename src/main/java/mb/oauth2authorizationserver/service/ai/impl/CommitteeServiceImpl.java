@@ -12,6 +12,7 @@ import mb.oauth2authorizationserver.model.committee.Submission;
 import mb.oauth2authorizationserver.model.enums.Verdict;
 import mb.oauth2authorizationserver.service.ai.CommitteeService;
 import mb.oauth2authorizationserver.service.ai.CommitteeTopicService;
+import mb.oauth2authorizationserver.service.ai.tool.DatabaseTools;
 import org.springframework.ai.agent.Agent;
 import org.springframework.ai.agent.InteractionRequiredException;
 import org.springframework.ai.agent.RunIdentification;
@@ -44,9 +45,15 @@ public class CommitteeServiceImpl implements CommitteeService {
             Name one strength and one concern, each in a single short sentence.
             """;
 
+    private static final String DATABASE_ROLE = """
+            Use the database tools to check the facts about people and clients named in the submission.
+            Base your score on what the tools return. If a tool finds nothing, say so and score lower.
+            """;
+
     private final ChatClient.Builder builder;
     private final CommitteeTopicService topicService;
     private final CheckpointStore checkpointStore;
+    private final DatabaseTools databaseTools;
     private final Map<String, Agent<Submission, Verdict>> committees = new ConcurrentHashMap<>();
 
     @Override
@@ -104,9 +111,12 @@ public class CommitteeServiceImpl implements CommitteeService {
     }
 
     private Agent<String, Review> reviewer(CommitteeTopic topic, ReviewerSpec spec) {
-        ChatClient client = builder.clone()
-                .defaultSystem(topic.context() + "\n" + ROLE + "Your one question: " + spec.question())
-                .build();
+        ChatClient.Builder reviewerBuilder = builder.clone()
+                .defaultSystem(topic.context() + "\n" + ROLE + "Your one question: " + spec.question() + (topic.useDatabase() ? "\n" + DATABASE_ROLE : ""));
+        if (topic.useDatabase()) {
+            reviewerBuilder.defaultTools(databaseTools);
+        }
+        ChatClient client = reviewerBuilder.build();
         return ChatClientAgent.of(client, Review.class);
     }
 

@@ -15,7 +15,7 @@ Adapted from [danvega/vegacon-program-committee](https://github.com/danvega/vega
 ## Topics
 
 Defined in `src/main/resources/committee/topics.json` (override with `app.committee.topics`). Built in:
-`talk`, `pull-request`, `job-application`, `feature-proposal`.
+`talk`, `pull-request`, `job-application`, `feature-proposal`, `access-request` (database-aware, see below).
 
 Add a topic by adding an entry — no Java change:
 
@@ -57,12 +57,37 @@ curl -X POST 'localhost:9000/api/committee/pull-request/pr-42/decide?accept=true
 Checkpoints are stored in `app.committee.checkpoint-dir` (default `checkpoints/`, git-ignored); delete it to forget
 paused runs.
 
+## Database
+
+Agents can read the application database, always read-only and never secrets (no passwords, client secrets or tokens).
+
+**1. Fixed tools (always on).** `DatabaseTools` offers `findUser`, `searchUsers`, `findClient` and `loginAttempts`.
+They are parameterized, capped at 20 rows and return summaries, not entities.
+
+- Reviewers: set `"useDatabase": true` on a topic and its reviewers get these tools, so scores are grounded in real
+  data.
+  The built-in `access-request` topic does this (`title` = username, `category` = client id, `description` = reason).
+- Ask a question, answered only from query results (`No data found.` otherwise):
+
+```bash
+curl -X POST localhost:9000/api/committee/ask -H 'Content-Type: application/json' \
+  -d '{"question":"Which authorities does the user admin have?"}'
+```
+
+**2. Free-form SQL (off by default).** With `app.committee.sql-tool.enabled=true` the ask endpoint can also write its
+own
+`SELECT` (`app.committee.sql-tool.max-rows`, default 50, and `timeout-seconds`, default 5). A validator allows one plain
+`SELECT` over `users`, `authorities`, `users_authorities`, `client` and `user_login_attempts`, and rejects `*`,
+comments,
+`;`, `INTO`, and anything mentioning passwords, secrets or tokens. This is defense in depth: in production also connect
+with a read-only database user.
+
 ## Test
 
 No key needed, the model is scripted:
 
 ```bash
-./mvnw test -Dtest='CommitteeServiceImplTest,CommitteeControllerTest,JsonCommitteeTopicServiceTest'
+./mvnw test -Dtest='CommitteeServiceImplTest,CommitteeControllerTest,JsonCommitteeTopicServiceTest,DatabaseToolsTest,SqlQueryValidatorTest,SqlQueryToolTest,DatabaseQuestionServiceImplTest'
 ```
 
 Real model: `CommitteeControllerIntegrationTest` runs the full HTTP flow against Ollama (Testcontainers, pulls
