@@ -2,8 +2,8 @@ package mb.oauth2authorizationserver.config.ai;
 
 import lombok.NonNull;
 import lombok.extern.slf4j.Slf4j;
+import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
-import mb.oauth2authorizationserver.config.TestContainerImages;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -85,15 +85,13 @@ import static org.assertj.core.api.Assertions.assertThat;
  * }</pre>
  * </p>
  */
-@Slf4j
 @Disabled("For local testing only")
 @SpringBootTest(classes = RedisTestConfiguration.class)
 class SpringAILiveTest {
 
     @ServiceConnection
     @SuppressWarnings("unused")
-    private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
-            .withReuse(true);
+    private static final OllamaContainer ollamaContainer = OllamaTestContainer.get();
 
     private static final String EMBEDDING_MODEL = "mxbai-embed-large";
 
@@ -104,17 +102,8 @@ class SpringAILiveTest {
     private static VectorStore vectorStore;
 
     @BeforeAll
-    static void setUp() throws Exception {
-        ollamaContainer.start();
-        String installedModels = ollamaContainer.execInContainer("ollama", "list").getStdout();
-        for (String model : List.of(OllamaModel.MISTRAL.id(), EMBEDDING_MODEL)) {
-            if (!installedModels.contains(model)) {
-                log.info("Pulling Ollama model '{}' (large download, may take several minutes)...", model);
-                var result = ollamaContainer.execInContainer("ollama", "pull", model);
-                assertThat(result.getExitCode()).as("ollama pull %s: %s", model, result.getStderr()).isZero();
-                log.info("Pulled Ollama model '{}'", model);
-            }
-        }
+    static void setUp() {
+        OllamaTestContainer.start(OllamaModel.MISTRAL.id(), EMBEDDING_MODEL);
 
         var ollamaApi = OllamaApi.builder().baseUrl(ollamaContainer.getEndpoint()).build();
 

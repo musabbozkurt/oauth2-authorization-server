@@ -1,10 +1,9 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
-import lombok.extern.slf4j.Slf4j;
 import mb.oauth2authorizationserver.base.BaseUnitTest;
 import mb.oauth2authorizationserver.config.LgtmStackTestConfiguration;
+import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
-import mb.oauth2authorizationserver.config.TestContainerImages;
 import mb.oauth2authorizationserver.config.TestSecurityConfig;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
@@ -29,15 +28,12 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.ollama.OllamaContainer;
 
-import java.io.IOException;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Local-only HTTP integration tests for {@link DecisionGuardrailController} backed by
  * Ollama chat and decision models via Testcontainers.
  */
-@Slf4j
 @Disabled("For local testing only")
 @AutoConfigureRestTestClient
 @SpringBootTest(
@@ -61,31 +57,14 @@ class DecisionGuardrailControllerIntegrationTest extends BaseUnitTest {
     private static final String REFUSAL_MESSAGE = "I can only help with booking appointments. What day works for you?";
 
     @ServiceConnection
-    private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
-            .withReuse(true);
+    private static final OllamaContainer ollamaContainer = OllamaTestContainer.get();
 
     @Autowired
     private RestTestClient restTestClient;
 
     @BeforeAll
-    static void ensureOllamaModelsAvailable() throws IOException, InterruptedException {
-        ollamaContainer.start();
-
-        var result = ollamaContainer.execInContainer("ollama", "list");
-        String output = result.getStdout();
-        log.info("Ollama models currently available:\n{}", output);
-
-        pullIfMissing(output, MODEL);
-        pullIfMissing(output, DECISION_MODEL);
-        pullIfMissing(output, EMBEDDING_MODEL);
-    }
-
-    private static void pullIfMissing(String existingModels, String model) throws IOException, InterruptedException {
-        if (!existingModels.contains(model)) {
-            log.info("Pulling {} model...", model);
-            ollamaContainer.execInContainer("ollama", "pull", model);
-            log.info("Model {} is ready", model);
-        }
+    static void ensureOllamaModelsAvailable() {
+        OllamaTestContainer.start(MODEL, DECISION_MODEL, EMBEDDING_MODEL);
     }
 
     @ParameterizedTest

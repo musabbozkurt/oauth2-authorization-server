@@ -1,8 +1,7 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
-import lombok.extern.slf4j.Slf4j;
 import mb.oauth2authorizationserver.base.BaseUnitTest;
-import mb.oauth2authorizationserver.config.TestContainerImages;
+import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springaicommunity.acp.harness.client.AcpHarnessClient;
@@ -11,8 +10,6 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.ollama.OllamaContainer;
 
-import java.io.IOException;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -20,22 +17,16 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Subclasses pick the runtime and carry {@code @Disabled}; the agent CLI must be installed
  * (see docs/agent/acp-harness/how_to.md).
  */
-@Slf4j
 abstract class AbstractAcpHarnessIntegrationTest extends BaseUnitTest {
 
-    private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
-            .withReuse(true);
+    private static final OllamaContainer ollamaContainer = OllamaTestContainer.get();
 
     @Autowired
     private AcpHarnessClient acpHarnessClient;
 
     @BeforeAll
-    static void startOllamaWithModel() throws IOException, InterruptedException {
-        ollamaContainer.start();
-        if (!ollamaContainer.execInContainer("ollama", "list").getStdout().contains(MODEL)) {
-            log.info("Pulling {} model...", MODEL);
-            ollamaContainer.execInContainer("ollama", "pull", MODEL);
-        }
+    static void startOllamaWithModel() {
+        OllamaTestContainer.start(MODEL);
     }
 
     @DynamicPropertySource

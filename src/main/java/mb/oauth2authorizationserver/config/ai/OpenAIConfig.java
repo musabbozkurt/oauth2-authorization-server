@@ -18,11 +18,13 @@ import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.vectorstore.VectorStore;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.config.ConfigurableBeanFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Primary;
+import org.springframework.context.annotation.Scope;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.client.RestClient;
 
@@ -40,6 +42,7 @@ public class OpenAIConfig {
      */
     @Bean
     @Primary
+    @Scope(ConfigurableBeanFactory.SCOPE_PROTOTYPE)
     public ChatClient.Builder chatClientBuilder(OpenAiChatModel chatModel) {
         return ChatClient.builder(chatModel);
     }

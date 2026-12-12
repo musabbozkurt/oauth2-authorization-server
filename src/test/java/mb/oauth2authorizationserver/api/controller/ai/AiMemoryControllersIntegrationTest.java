@@ -1,10 +1,9 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
-import lombok.extern.slf4j.Slf4j;
 import mb.oauth2authorizationserver.base.BaseUnitTest;
 import mb.oauth2authorizationserver.config.LgtmStackTestConfiguration;
+import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
-import mb.oauth2authorizationserver.config.TestContainerImages;
 import mb.oauth2authorizationserver.config.TestSecurityConfig;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
@@ -28,8 +27,6 @@ import org.springframework.test.web.servlet.client.EntityExchangeResult;
 import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.ollama.OllamaContainer;
 
-import java.io.IOException;
-
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
@@ -39,7 +36,6 @@ import static org.assertj.core.api.Assertions.assertThat;
  * <p>
  * The chat model is {@value #MODEL} and the embedding model is {@value #EMBEDDING_MODEL}.
  */
-@Slf4j
 @Disabled("For local testing only")
 @AutoConfigureRestTestClient
 @SpringBootTest(
@@ -60,26 +56,11 @@ class AiMemoryControllersIntegrationTest extends BaseUnitTest {
 
     static final String EMBEDDING_MODEL = "nomic-embed-text";
 
-    private static final OllamaContainer ollamaContainer = new OllamaContainer(TestContainerImages.OLLAMA)
-            .withReuse(true);
+    private static final OllamaContainer ollamaContainer = OllamaTestContainer.get();
 
     // Starts the container and pulls the models before the Spring context is created
     static {
-        try {
-            ollamaContainer.start();
-            String output = ollamaContainer.execInContainer("ollama", "list").getStdout();
-            log.info("Ollama models currently available:\n{}", output);
-
-            for (String model : new String[]{MODEL, EMBEDDING_MODEL}) {
-                if (!output.contains(model)) {
-                    log.info("Pulling {} model...", model);
-                    ollamaContainer.execInContainer("ollama", "pull", model);
-                    log.info("Model {} is ready", model);
-                }
-            }
-        } catch (IOException | InterruptedException ex) {
-            throw new IllegalStateException("Failed to prepare Ollama container", ex);
-        }
+        OllamaTestContainer.start(MODEL, EMBEDDING_MODEL);
     }
 
     @Autowired
