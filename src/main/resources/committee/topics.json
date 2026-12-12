@@ -82,5 +82,27 @@
         "question": "how low is the risk of the feature (security, cost, maintenance, scope creep)? 1 means very risky, 5 means very safe."
       }
     ]
+  },
+  {
+    "id": "access-request",
+    "name": "Access request",
+    "context": "You review requests to give a user access to an OAuth2 client of this authorization server. The title is the username, the category is the client id and the description is the reason.",
+    "acceptAt": 4.0,
+    "rejectAt": 2.5,
+    "useDatabase": true,
+    "reviewers": [
+      {
+        "name": "identity",
+        "question": "does the user exist, is the account enabled and not locked? 1 means unknown or disabled, 5 means a healthy active account."
+      },
+      {
+        "name": "clientFit",
+        "question": "does the client exist and do its scopes and grant types match the stated reason? 1 means unknown client or a mismatch, 5 means a clear match."
+      },
+      {
+        "name": "loginHistory",
+        "question": "does the recent login history look trustworthy? 1 means mostly failed or no attempts, 5 means consistently successful logins."
+      }
+    ]
   }
 ]

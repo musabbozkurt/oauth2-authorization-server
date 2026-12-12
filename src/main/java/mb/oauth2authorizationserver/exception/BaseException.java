@@ -30,6 +30,10 @@ public class BaseException extends RuntimeException implements Serializable {
         this(errorCode, null, params);
     }
 
+    public BaseException(ErrorCode errorCode, String message) {
+        this(errorCode, message, EMPTY_LIST);
+    }
+
     public BaseException(ErrorCode errorCode, String message, Collection<?> params) {
         super(message);
         this.errorCode = errorCode;

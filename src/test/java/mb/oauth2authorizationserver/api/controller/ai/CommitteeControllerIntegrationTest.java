@@ -1,13 +1,17 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
+import mb.oauth2authorizationserver.api.request.DatabaseQuestionRequest;
+import mb.oauth2authorizationserver.api.response.DatabaseAnswerResponse;
 import mb.oauth2authorizationserver.api.response.ReviewResponse;
 import mb.oauth2authorizationserver.base.BaseUnitTest;
 import mb.oauth2authorizationserver.config.LgtmStackTestConfiguration;
 import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
 import mb.oauth2authorizationserver.config.TestSecurityConfig;
+import mb.oauth2authorizationserver.data.entity.SecurityUser;
 import mb.oauth2authorizationserver.model.committee.Submission;
 import mb.oauth2authorizationserver.model.enums.Verdict;
+import mb.oauth2authorizationserver.service.UserService;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
@@ -31,6 +35,7 @@ import org.springframework.test.web.servlet.client.RestTestClient;
 import org.testcontainers.ollama.OllamaContainer;
 
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,10 +74,14 @@ class CommitteeControllerIntegrationTest extends BaseUnitTest {
     private static final String EMBEDDING_MODEL = "mxbai-embed-large";
 
     @ServiceConnection
+    @SuppressWarnings("unused")
     private static final OllamaContainer ollamaContainer = OllamaTestContainer.get();
 
     @Autowired
     private RestTestClient restTestClient;
+
+    @Autowired
+    private UserService userService;
 
     @BeforeAll
     static void ensureOllamaModelAvailable() {
@@ -87,11 +96,11 @@ class CommitteeControllerIntegrationTest extends BaseUnitTest {
 
         // Assertions
         assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
-        assertThat(response.getResponseBody()).contains("\"talk\"", "\"pull-request\"", "\"job-application\"", "\"feature-proposal\"");
+        assertThat(response.getResponseBody()).contains("\"talk\"", "\"pull-request\"", "\"job-application\"", "\"feature-proposal\"", "\"access-request\"");
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"talk", "pull-request", "job-application", "feature-proposal"})
+    @ValueSource(strings = {"talk", "pull-request", "job-application", "feature-proposal", "access-request"})
     void review_ShouldReturnVerdictOrPause_WhenTopicIsReviewedByOllama(String topic) {
         // Arrange
         Submission submission = new Submission("Testing Spring Boot 4 apps with Testcontainers", "Real databases in every test, without slow builds.", Map.of("Level", "INTERMEDIATE"));
@@ -133,6 +142,41 @@ class CommitteeControllerIntegrationTest extends BaseUnitTest {
         assertThat(decision.getResponseBody()).isNotNull();
         assertThat(decision.getResponseBody().status()).isEqualTo("RESOLVED");
         assertThat(decision.getResponseBody().verdict()).isEqualTo(Verdict.ACCEPTED);
+    }
+
+    @Test
+    void ask_ShouldAnswerFromDatabase_WhenUserExists() {
+        // Arrange
+        String username = "it-" + UUID.randomUUID();
+        userService.save(SecurityUser.builder().username(username).firstName("Zelda").lastName("Questioner").email(username + "@example.com").phoneNumber(username).password("never-return-this-hash").authorities(Set.of()).build());
+
+        // Act
+        EntityExchangeResult<DatabaseAnswerResponse> response = restTestClient.post()
+                .uri("/api/committee/ask")
+                .header("Content-Type", "application/json")
+                .body(new DatabaseQuestionRequest("What is the first name of the user with username " + username + "?"))
+                .exchange()
+                .returnResult(DatabaseAnswerResponse.class);
+
+        // Assertions
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(response.getResponseBody()).isNotNull();
+        assertThat(response.getResponseBody().answer()).contains("Zelda").doesNotContain("never-return-this-hash");
+    }
+
+    @Test
+    void ask_ShouldReturnBadRequest_WhenQuestionIsBlank() {
+        // Arrange
+        // Act
+        EntityExchangeResult<String> response = restTestClient.post()
+                .uri("/api/committee/ask")
+                .header("Content-Type", "application/json")
+                .body(new DatabaseQuestionRequest(" "))
+                .exchange()
+                .returnResult(String.class);
+
+        // Assertions
+        assertThat(response.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
     }
 
     @Test

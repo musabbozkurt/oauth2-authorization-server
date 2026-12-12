@@ -39,7 +39,19 @@ class JsonCommitteeTopicServiceTest {
         List<CommitteeTopic> topics = service.findAll();
 
         // Assertions
-        assertThat(topics).extracting(CommitteeTopic::id).containsExactly("talk", "pull-request", "job-application", "feature-proposal");
+        assertThat(topics).extracting(CommitteeTopic::id).containsExactly("talk", "pull-request", "job-application", "feature-proposal", "access-request");
+    }
+
+    @Test
+    void get_ShouldEnableDatabaseOnlyForAccessRequest_WhenDefaultResourceIsUsed() {
+        // Arrange
+        JsonCommitteeTopicService service = new JsonCommitteeTopicService(jsonMapper, new ClassPathResource("committee/topics.json"));
+
+        // Act
+        List<CommitteeTopic> topics = service.findAll();
+
+        // Assertions
+        assertThat(topics).filteredOn(CommitteeTopic::useDatabase).extracting(CommitteeTopic::id).containsExactly("access-request");
     }
 
     @Test

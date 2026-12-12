@@ -1,5 +1,6 @@
 package mb.oauth2authorizationserver.api.controller.ai;
 
+import mb.oauth2authorizationserver.api.response.DatabaseAnswerResponse;
 import mb.oauth2authorizationserver.api.response.ReviewResponse;
 import mb.oauth2authorizationserver.exception.BaseException;
 import mb.oauth2authorizationserver.exception.OAuth2AuthorizationServerServiceErrorCode;
@@ -13,6 +14,7 @@ import mb.oauth2authorizationserver.model.committee.Submission;
 import mb.oauth2authorizationserver.model.enums.Verdict;
 import mb.oauth2authorizationserver.service.ai.CommitteeService;
 import mb.oauth2authorizationserver.service.ai.CommitteeTopicService;
+import mb.oauth2authorizationserver.service.ai.DatabaseQuestionService;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
@@ -25,6 +27,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -39,7 +42,8 @@ class CommitteeControllerTest {
 
     private final CommitteeService committeeService = mock(CommitteeService.class);
     private final CommitteeTopicService topicService = mock(CommitteeTopicService.class);
-    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new CommitteeController(committeeService, topicService))
+    private final DatabaseQuestionService databaseQuestionService = mock(DatabaseQuestionService.class);
+    private final MockMvc mockMvc = MockMvcBuilders.standaloneSetup(new CommitteeController(committeeService, topicService, databaseQuestionService))
             .setControllerAdvice(new RestResponseExceptionHandler())
             .build();
 
@@ -145,5 +149,28 @@ class CommitteeControllerTest {
         // Act
         // Assertions
         mockMvc.perform(post("/api/committee/talk/t-1/decide")).andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void ask_ShouldReturnAnswer_WhenQuestionIsValid() throws Exception {
+        // Arrange
+        when(databaseQuestionService.ask("How many users are enabled?")).thenReturn(new DatabaseAnswerResponse("How many users are enabled?", "3 users are enabled."));
+
+        // Act
+        // Assertions
+        mockMvc.perform(post("/api/committee/ask").contentType(MediaType.APPLICATION_JSON).content("{\"question\":\"How many users are enabled?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.question").value("How many users are enabled?"))
+                .andExpect(jsonPath("$.answer").value("3 users are enabled."));
+    }
+
+    @Test
+    void ask_ShouldReturnBadRequest_WhenQuestionIsBlank() throws Exception {
+        // Arrange
+        // Act
+        // Assertions
+        mockMvc.perform(post("/api/committee/ask").contentType(MediaType.APPLICATION_JSON).content("{\"question\":\" \"}"))
+                .andExpect(status().isBadRequest());
+        verifyNoInteractions(databaseQuestionService);
     }
 }
