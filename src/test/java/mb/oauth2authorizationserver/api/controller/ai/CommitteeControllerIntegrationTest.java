@@ -9,9 +9,9 @@ import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
 import mb.oauth2authorizationserver.config.TestSecurityConfig;
 import mb.oauth2authorizationserver.data.entity.SecurityUser;
-import mb.oauth2authorizationserver.data.repository.UserRepository;
 import mb.oauth2authorizationserver.model.committee.Submission;
 import mb.oauth2authorizationserver.model.enums.Verdict;
+import mb.oauth2authorizationserver.service.UserService;
 import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Disabled;
@@ -81,7 +81,7 @@ class CommitteeControllerIntegrationTest extends BaseUnitTest {
     private RestTestClient restTestClient;
 
     @Autowired
-    private UserRepository userRepository;
+    private UserService userService;
 
     @BeforeAll
     static void ensureOllamaModelAvailable() {
@@ -148,8 +148,7 @@ class CommitteeControllerIntegrationTest extends BaseUnitTest {
     void ask_ShouldAnswerFromDatabase_WhenUserExists() {
         // Arrange
         String username = "it-" + UUID.randomUUID();
-        userRepository.save(SecurityUser.builder().username(username).firstName("Zelda").lastName("Questioner").email(username + "@example.com")
-                .phoneNumber(username).password("never-return-this-hash").authorities(Set.of()).build());
+        userService.save(SecurityUser.builder().username(username).firstName("Zelda").lastName("Questioner").email(username + "@example.com").phoneNumber(username).password("never-return-this-hash").authorities(Set.of()).build());
 
         // Act
         EntityExchangeResult<DatabaseAnswerResponse> response = restTestClient.post()
