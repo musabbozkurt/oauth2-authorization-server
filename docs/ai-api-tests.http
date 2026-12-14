@@ -183,3 +183,17 @@ GET http://localhost:9000/api/redis/conversations
 
 ### Clear Conversation History
 DELETE http://localhost:9000/api/redis/history/user123
+
+###############################################################################
+### 6. Amazon Ergo on Amazon Bedrock (needs a bearer token and AWS credentials, e.g. `aws login`)
+### Without AWS credentials these return 503 AMAZON_ERGO_NOT_AVAILABLE
+###############################################################################
+
+### Chat (default message: "Tell me a fun fact about Java")
+GET http://localhost:9000/api/ergo/chat?message=What is new in Java 25?
+Authorization: Bearer {{access_token}}
+
+### Stream (Server-Sent Events)
+GET http://localhost:9000/api/ergo/stream?message=Explain virtual threads in three sentences
+Accept: text/event-stream
+Authorization: Bearer {{access_token}}

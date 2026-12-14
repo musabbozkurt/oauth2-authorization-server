@@ -3,6 +3,7 @@ package mb.oauth2authorizationserver.exception;
 import lombok.extern.slf4j.Slf4j;
 import org.apache.commons.lang3.exception.ExceptionUtils;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
@@ -25,7 +26,10 @@ public class RestResponseExceptionHandler {
     @ExceptionHandler(BaseException.class)
     public ResponseEntity<ErrorResponse> handleBaseException(BaseException ex) {
         log.error("BaseException occurred: {}", ex.getErrorCode(), ex);
-        return new ResponseEntity<>(new LocalizedExceptionResponse(ex.getErrorCode().getCode(), ex.getMessage(), ex.getParams()), ex.getErrorCode().getHttpStatus());
+        // An explicit JSON content type keeps the error status even for clients that only accept text/event-stream
+        return ResponseEntity.status(ex.getErrorCode().getHttpStatus())
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(new LocalizedExceptionResponse(ex.getErrorCode().getCode(), ex.getMessage(), ex.getParams()));
     }
 
     @ResponseBody

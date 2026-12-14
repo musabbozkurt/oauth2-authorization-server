@@ -40,7 +40,7 @@
         <protobuf.version>4.37.0</protobuf.version>
         <logstash-logback-encoder.version>9.0</logstash-logback-encoder.version>
         <webmagic-core.version>1.0.3</webmagic-core.version>
-        <software.amazon.awssdk.s3.version>2.60.4</software.amazon.awssdk.s3.version>
+        <software.amazon.awssdk.version>2.60.4</software.amazon.awssdk.version>
         <minio.version>9.0.4</minio.version>
         <okhttp-urlconnection.version>5.5.1</okhttp-urlconnection.version>
         <uap-java.version>1.6.1</uap-java.version>
@@ -50,7 +50,7 @@
         <fastexcel.version>0.20.4</fastexcel.version>
         <langchain4j.version>1.25.0</langchain4j.version>
         <testcontainers-bom.version>2.0.5</testcontainers-bom.version>
-        <jackson-bom.version>3.3.0</jackson-bom.version>
+        <jackson-bom.version>3.3.1</jackson-bom.version>
         <jsonschema-module-jackson.version>5.0.0</jsonschema-module-jackson.version>
         <swagger-annotations-jakarta.version>2.2.56</swagger-annotations-jakarta.version>
         <swagger-annotations.version>3.0.0</swagger-annotations.version>
@@ -210,6 +210,18 @@
         <dependency>
             <groupId>org.springframework.ai</groupId>
             <artifactId>spring-ai-starter-model-google-genai</artifactId>
+        </dependency>
+
+        <!-- Amazon Ergo on Amazon Bedrock (Converse API). Credentials are resolved lazily, so the app starts without them -->
+        <dependency>
+            <groupId>org.springframework.ai</groupId>
+            <artifactId>spring-ai-starter-model-bedrock-converse</artifactId>
+        </dependency>
+
+        <!-- Lets the AWS SDK read credentials saved by `aws login` (login_session) -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>signin</artifactId>
         </dependency>
 
         <!-- NEW in 2.0: Redis Chat Memory for persistent conversations -->
@@ -585,7 +597,6 @@
         <dependency>
             <groupId>software.amazon.awssdk</groupId>
             <artifactId>s3</artifactId>
-            <version>${software.amazon.awssdk.s3.version}</version>
         </dependency>
 
         <dependency>
@@ -652,6 +663,15 @@
                 <groupId>org.springframework.ai</groupId>
                 <artifactId>spring-ai-bom</artifactId>
                 <version>${spring-ai.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
+
+            <!-- Keeps every AWS SDK module (s3, bedrockruntime, signin) on the same version -->
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${software.amazon.awssdk.version}</version>
                 <type>pom</type>
                 <scope>import</scope>
             </dependency>
