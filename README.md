@@ -15,7 +15,12 @@
         export DEEPSEEK_API_KEY=your_api_key_here
         export ANTHROPIC_API_KEY=your_api_key_here      # Optional
         export GOOGLE_GENAI_API_KEY=your_api_key_here   # Optional
+        aws login                                       # Optional, enables Amazon Ergo on Bedrock (/api/ergo)
         ```
+    - Amazon Ergo is optional: without AWS credentials the app starts normally and `/api/ergo/*` returns `503`.
+      Credentials are picked up from `spring.ai.bedrock.aws.access-key/secret-key`, `AWS_ACCESS_KEY_ID`/
+      `AWS_SECRET_ACCESS_KEY`, or `~/.aws` (`aws login`). Region defaults to `us-east-2` (`AWS_REGION`), model to
+      `us.amazon.ergo-1.0` (`AMAZON_ERGO_MODEL`).
 - ```bash
     cd oauth2-authorization-server
     

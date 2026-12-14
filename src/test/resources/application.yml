@@ -63,6 +63,14 @@ spring:
         chat:
           model: gemini-2.5-flash
 
+    # Amazon Ergo on Amazon Bedrock: credentials are resolved lazily, so tests run without them
+    bedrock:
+      aws:
+        region: us-east-2
+      converse:
+        chat:
+          model: us.amazon.ergo-1.0
+
     # NEW in 2.0: Redis Chat Memory configuration
     chat:
       memory:

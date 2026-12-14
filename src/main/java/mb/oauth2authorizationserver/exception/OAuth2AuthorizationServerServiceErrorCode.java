@@ -13,6 +13,7 @@ public enum OAuth2AuthorizationServerServiceErrorCode implements Serializable, E
     INVALID_VALUE(HttpStatus.BAD_REQUEST),
     USER_NOT_FOUND(HttpStatus.NOT_FOUND),
     COMMITTEE_TOPIC_NOT_FOUND(HttpStatus.NOT_FOUND),
+    AMAZON_ERGO_NOT_AVAILABLE(HttpStatus.SERVICE_UNAVAILABLE),
     BAD_CREDENTIALS(HttpStatus.FORBIDDEN),
     ACCESS_DENIED(HttpStatus.FORBIDDEN),
     TOKEN_EXPIRED(HttpStatus.FORBIDDEN),

@@ -82,6 +82,17 @@ spring:
           host: ${SPRING_DATA_REDIS_HOST:localhost}
           port: ${SPRING_DATA_REDIS_PORT:6379}
 
+    # Amazon Ergo on Amazon Bedrock (/api/ergo). AWS credentials are only looked up when Ergo is called,
+    # so the app starts without them and /api/ergo answers 503 until `aws login` (or AWS_* env vars) provides them
+    bedrock:
+      aws:
+        # Set explicitly: the region is resolved at startup and has no fallback
+        region: ${AWS_REGION:us-east-2}
+      converse:
+        chat:
+          # Ergo is only served through an inference profile (use global.amazon.ergo-1.0 outside the US)
+          model: ${AMAZON_ERGO_MODEL:us.amazon.ergo-1.0}
+
     ollama:
       chat:
         model: deepseek-r1:7b
