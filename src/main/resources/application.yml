@@ -180,3 +180,9 @@ management:
       export:
         otlp:
           endpoint: ${OTEL_EXPORTER_OTLP_LOGS_URL:http://localhost:4318/v1/logs}
+
+pqc:
+  enabled: false
+  algorithm: ML-DSA-65
+  key-directory: ./keys
+  jwks-path: /oauth2/pqc/jwks

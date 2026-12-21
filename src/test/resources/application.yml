@@ -92,6 +92,12 @@ springdoc:
 
 environment-namespace: server
 
+pqc:
+  enabled: false
+  algorithm: ML-DSA-65
+  key-directory: ./keys
+  jwks-path: /oauth2/pqc/jwks
+
 management:
   endpoints:
     web:

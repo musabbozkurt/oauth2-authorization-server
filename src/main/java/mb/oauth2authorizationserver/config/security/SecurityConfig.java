@@ -14,6 +14,7 @@ import mb.oauth2authorizationserver.config.security.converter.JwtBearerGrantAuth
 import mb.oauth2authorizationserver.config.security.converter.LegacyOAuth2TokenEndpointAuthenticationConverter;
 import mb.oauth2authorizationserver.config.security.handler.CustomSimpleUrlAuthenticationFailureHandler;
 import mb.oauth2authorizationserver.config.security.model.CustomPasswordUser;
+import mb.oauth2authorizationserver.config.security.pqc.PqcTokenEndpointSupport;
 import mb.oauth2authorizationserver.config.security.provider.CustomAuthenticationProvider;
 import mb.oauth2authorizationserver.config.security.provider.CustomPasswordAuthenticationProvider;
 import mb.oauth2authorizationserver.config.security.provider.CustomRefreshTokenAuthenticationProvider;
@@ -32,6 +33,7 @@ import mb.oauth2authorizationserver.data.repository.UserRepository;
 import mb.oauth2authorizationserver.utils.SecurityUtils;
 import org.jspecify.annotations.NonNull;
 import org.redisson.api.RedissonClient;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.ApplicationListener;
@@ -192,7 +194,8 @@ public class SecurityConfig {
                                                      TokenService tokenService,
                                                      UserLoginAttemptService userLoginAttemptService,
                                                      CustomAuthenticationService customAuthenticationService,
-                                                     RedissonClient redissonClient) {
+                                                     RedissonClient redissonClient,
+                                                     ObjectProvider<PqcTokenEndpointSupport> pqcTokenEndpointSupport) {
         OAuth2AuthorizationService oAuth2AuthorizationService = new OAuth2AuthorizationServiceImpl(authorizationRepository, authorizationBuilderService, redissonClient);
         OAuth2AuthorizationServerConfigurer authorizationServerConfigurer = new OAuth2AuthorizationServerConfigurer();
 
@@ -224,15 +227,19 @@ public class SecurityConfig {
                     auth2ResourceServerConfigurer.jwt(Customizer.withDefaults());
                 }).exceptionHandling(e -> e.authenticationEntryPoint(new LoginUrlAuthenticationEntryPoint(LOGIN_FORM_URL)))
                 .getConfigurer(OAuth2AuthorizationServerConfigurer.class)
-                .tokenEndpoint(tokenEndpoint -> tokenEndpoint
-                        .accessTokenRequestConverter(new CustomPasswordAuthenticationConverter())
-                        .accessTokenRequestConverter(new LegacyOAuth2TokenEndpointAuthenticationConverter())
-                        .authenticationProvider(new CustomPasswordAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator(), userDetailsService(), tokenService, authorizationBuilderService, userLoginAttemptService, customAuthenticationService))
-                        .authenticationProvider(new CustomRefreshTokenAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator()))
-                        .accessTokenRequestConverter(new JwtBearerGrantAuthenticationConverter())
-                        .authenticationProvider(new JwtBearerGrantAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator()))
-                        .accessTokenRequestConverters(getConverters())
-                        .authenticationProviders(getProviders()));
+                .tokenEndpoint(tokenEndpoint -> {
+                    tokenEndpoint
+                            .accessTokenRequestConverter(new CustomPasswordAuthenticationConverter())
+                            .accessTokenRequestConverter(new LegacyOAuth2TokenEndpointAuthenticationConverter())
+                            .authenticationProvider(new CustomPasswordAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator(), userDetailsService(), tokenService, authorizationBuilderService, userLoginAttemptService, customAuthenticationService))
+                            .authenticationProvider(new CustomRefreshTokenAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator()))
+                            .accessTokenRequestConverter(new JwtBearerGrantAuthenticationConverter())
+                            .authenticationProvider(new JwtBearerGrantAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator()))
+                            .accessTokenRequestConverters(getConverters())
+                            .authenticationProviders(getProviders());
+                    // Opt-in post-quantum grant (pqc.enabled=true). Only adds a converter and a provider; see docs/pqc/README.md.
+                    pqcTokenEndpointSupport.ifAvailable(support -> support.configure(tokenEndpoint, oAuth2AuthorizationService));
+                });
 
         return httpSecurity.build();
     }

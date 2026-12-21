@@ -133,7 +133,8 @@ class ArchitectureRulesArchTest {
             .whereLayer("Repository").mayOnlyBeAccessedByLayers("Service", "Security", "Config")
             .ignoreDependency(simpleNameContaining("__BeanFactoryRegistrations"), JavaClass.Predicates.resideInAnyPackage(PACKAGE_CONTROLLER, PACKAGE_SERVICE, PACKAGE_REPOSITORY))
             .ignoreDependency(simpleNameContaining("__BeanDefinitions"), JavaClass.Predicates.resideInAnyPackage(PACKAGE_CONTROLLER, PACKAGE_SERVICE, PACKAGE_REPOSITORY))
-            .ignoreDependency(JavaClass.Predicates.assignableTo(simpleName("OAuth2AuthenticationFlowIntegrationTest")), JavaClass.Predicates.resideInAPackage(PACKAGE_REPOSITORY));
+            .ignoreDependency(JavaClass.Predicates.assignableTo(simpleName("OAuth2AuthenticationFlowIntegrationTest")), JavaClass.Predicates.resideInAPackage(PACKAGE_REPOSITORY))
+            .ignoreDependency(JavaClass.Predicates.assignableTo(simpleName("PqcPasswordFlowIntegrationTest")), JavaClass.Predicates.resideInAPackage(PACKAGE_REPOSITORY));
 
     @ArchTest
     static final ArchRule repositories_reside_in_repository_packages = classes()

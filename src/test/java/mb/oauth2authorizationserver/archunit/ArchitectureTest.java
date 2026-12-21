@@ -115,6 +115,10 @@ class ArchitectureTest {
                 .ignoreDependency(
                         JavaClass.Predicates.assignableTo(JavaClass.Predicates.simpleName("OAuth2AuthenticationFlowIntegrationTest")),
                         JavaClass.Predicates.resideInAPackage("..repository..")
+                )
+                .ignoreDependency(
+                        JavaClass.Predicates.assignableTo(JavaClass.Predicates.simpleName("PqcPasswordFlowIntegrationTest")),
+                        JavaClass.Predicates.resideInAPackage("..repository..")
                 );
 
         rule.check(importedClasses);
