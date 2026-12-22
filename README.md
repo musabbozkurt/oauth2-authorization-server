@@ -71,6 +71,20 @@
     - username: `admin`
     - password: `admin`
 
+#### Post-Quantum (PQ) Token Flow (optional)
+
+An opt-in flow that issues ML-DSA (FIPS 204) signed access tokens through a separate grant type
+`custom_password_pqc`. It is **off by default** and does not change the existing flows.
+
+- Enable: `pqc.enabled=true` (optional `pqc.algorithm=ML-DSA-65`, `pqc.key-directory=./keys`,
+  `pqc.jwks-path=/oauth2/pqc/jwks`)
+- Allow a client: add `custom_password_pqc` to the client's authorization grant types
+- Token:
+  `curl -u client:secret -d grant_type=custom_password_pqc -d username=User -d password=password http://localhost:9000/oauth2/token`
+- Public key (JWK Set, RFC 9964): http://localhost:9000/oauth2/pqc/jwks
+- When building with AOT or a native image, `pqc.enabled` is evaluated at build time, so set it before building.
+- Details, design and limits: [docs/pqc/README.md](docs/pqc/README.md)
+
 #### Debugging Spring Boot Tests in IntelliJ IDEA
 
 1. Run one of the below commands in the terminal
