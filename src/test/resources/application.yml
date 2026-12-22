@@ -98,6 +98,19 @@ pqc:
   key-directory: ./keys
   jwks-path: /oauth2/pqc/jwks
 
+approval:
+  pending-ttl: PT24H
+
+embabel:
+  models:
+    default-llm: openai-chat
+  agent:
+    platform:
+      rest:
+        process-status-enabled: false
+        process-kill-enabled: false
+        process-events-enabled: false
+
 management:
   endpoints:
     web:
