@@ -22,6 +22,7 @@ src/main/java/mb/oauth2authorizationserver/
 │   ├── controller/
 │   │   ├── AdminController.java
 │   │   ├── AIReviewDemoController.java
+│   │   ├── ApprovalController.java            # Start approval flows, read and decide approvals
 │   │   ├── ExcelController.java
 │   │   ├── FileController.java
 │   │   ├── LoginController.java
@@ -78,6 +79,8 @@ src/main/java/mb/oauth2authorizationserver/
 │   ├── ai/
 │   │   ├── McpServerConfig.java
 │   │   └── OpenAIConfig.java
+│   ├── approval/
+│   │   └── ApprovalEngineConfig.java          # Exposes the chat model to the Embabel engine
 │   ├── ai/advisor/
 │   │   ├── PiiMaskingAdvisor.java
 │   │   └── SecretLeakAdvisor.java
@@ -90,6 +93,7 @@ src/main/java/mb/oauth2authorizationserver/
 │       ├── CustomPasswordAuthenticationToken.java
 │       ├── CustomPasswordOAuth2ClientAuthenticationToken.java
 │       ├── JwtBearerGrantAuthenticationToken.java
+│       ├── ApprovalApiSecurityConfig.java     # Separate JWT chain for /api/v1/flows and /api/v1/approvals
 │       ├── SecurityConfig.java
 │       ├── builder/
 │       │   ├── AuthorizationBuilderService.java
@@ -135,12 +139,14 @@ src/main/java/mb/oauth2authorizationserver/
 │   └── ServiceConstants.java
 ├── data/
 │   ├── entity/
+│   │   ├── ApprovalRequestEntity.java
 │   │   ├── Authority.java
 │   │   ├── Authorization.java
 │   │   ├── Client.java
 │   │   ├── SecurityUser.java
 │   │   └── UserLoginAttempt.java
 │   └── repository/
+│       ├── ApprovalRequestRepository.java     # Compare-and-set status updates
 │       ├── AuthorityRepository.java
 │       ├── AuthorizationRepository.java
 │       ├── ClientRepository.java
@@ -157,7 +163,13 @@ src/main/java/mb/oauth2authorizationserver/
 │   ├── CustomObjectMapper.java
 │   └── UserMapper.java
 ├── model/
+│   ├── approval/
+│   │   ├── ApprovedProposal.java
+│   │   └── DeniedProposal.java
 │   ├── enums/
+│   │   ├── ApprovalDecision.java
+│   │   ├── ApprovalEngine.java
+│   │   ├── ApprovalStatus.java
 │   │   ├── AuthorityType.java
 │   │   ├── CustomerTier.java
 │   │   ├── GrantType.java
@@ -170,6 +182,7 @@ src/main/java/mb/oauth2authorizationserver/
 │   │   └── UserFormData.java
 ├── service/
 │   ├── AdminService.java
+│   ├── ApprovalService.java
 │   ├── ClientService.java
 │   ├── DemoReviewService.java
 │   ├── ExcelService.java
@@ -179,9 +192,21 @@ src/main/java/mb/oauth2authorizationserver/
 │   ├── UserService.java
 │   ├── ai/
 │   │   ├── VectorStoreService.java
-│   │   └── WeatherService.java
+│   │   ├── WeatherService.java
+│   │   └── example/
+│   │       └── TripPlanner.java           # ModelGraphAgent example: tool loop, run storage, human approval
+│   ├── approval/                          # Approval flow structure (see docs/agent/approval/README.md)
+│   │   ├── ApprovalFlow.java              # Implement this to add a flow
+│   │   ├── ApprovalFlowEngine.java        # Pause/resume contract of an agent engine
+│   │   ├── ApprovalFlowRegistry.java
+│   │   ├── engine/
+│   │   │   ├── GraphApprovalFlowEngine.java    # Spring AI GraphAgent + interrupt
+│   │   │   └── EmbabelApprovalFlowEngine.java  # Embabel WaitFor.confirmation
+│   │   └── example/
+│   │       └── ReimbursementFlow.java     # Example (approval.example.enabled=true)
 │   ├── impl/
 │   │   ├── AdminServiceImpl.java
+│   │   ├── ApprovalServiceImpl.java
 │   │   ├── ClientServiceImpl.java
 │   │   ├── ExcelServiceImpl.java
 │   │   ├── ModelRouterServiceImpl.java
@@ -242,7 +267,21 @@ src/main/java/mb/oauth2authorizationserver/
 `ModelRouterChatController`, `OllamaChatController`, `OpenAISdkController`, `RedisChatMemoryController`,
 `SafeGuardrailChatController`, `VectorStoreController`
 
-### 3. Infrastructure & Data
+### 3. Approval Flows (`service/approval/`, `service/impl/ApprovalServiceImpl.java`)
+
+An agent proposes, a human approves or denies, and only an approval runs the side effect.
+
+- **Engines**: Spring AI `GraphAgent` (interrupt node + checkpoint store) or Embabel (`WaitFor.confirmation`),
+  selected per request with `?engine=GRAPH|EMBABEL`. Engines only pause and resume a run.
+- **Rules** (in `ApprovalServiceImpl`): single compare-and-set decision, four-eyes (approver != requester),
+  proposal hash check before execute, lazy expiry (`approval.pending-ttl`).
+- **API**: `POST /api/v1/flows/{type}`, `GET /api/v1/approvals`, `GET /api/v1/approvals/{id}`,
+  `POST /api/v1/approvals/{id}/decision`, secured by `ApprovalApiSecurityConfig`
+  (scopes `approval.start`, `approval.decide`).
+- **Data**: table `approval_request` plus four demo rows (`V1_0002__approval_flow.sql`).
+- **Details and flow chart**: `docs/agent/approval/README.md`
+
+### 4. Infrastructure & Data
 
 | Component        | Technology     | Configuration                                               |
 |------------------|----------------|-------------------------------------------------------------|
@@ -257,7 +296,7 @@ src/main/java/mb/oauth2authorizationserver/
 | Observability    | Grafana LGTM   | `localhost:3001` (admin/admin)                              |
 | Open WebUI       | Open WebUI     | `localhost:3000`                                            |
 
-### 4. Configuration (`src/main/resources/application.yml`)
+### 5. Configuration (`src/main/resources/application.yml`)
 
 - Server port: **9000**
 - Datasource: MariaDB with Flyway migrations (baseline version 0, `validate-on-migrate: true`)
@@ -269,7 +308,7 @@ src/main/java/mb/oauth2authorizationserver/
 - Actuator endpoints: `health`, `info`, `metrics`, `loggers`, `prometheus`
 - OpenTelemetry: OTLP metrics, traces, logs export to Grafana LGTM
 
-### 5. Code Quality & Analysis
+### 6. Code Quality & Analysis
 
 - **Error Prone + NullAway**: Compile-time null checking with JSpecify mode, annotated package `com.secure`
 - **MapStruct**: DTO/entity mapping with Lombok binding

@@ -9,7 +9,9 @@ services:
     profiles:
       - start_application
     ports:
-      - "9000:9000"
+      # Host port is overridable when 9000 is taken (for example by the app started from the IDE):
+      #   APP_HOST_PORT=9010 docker compose --profile start_application up -d --build
+      - "${APP_HOST_PORT:-9000}:9000"
     environment:
       SPRING_DATASOURCE_URL: jdbc:mariadb://mariadb:3306/oauth2_authorization_server
       DB_USERNAME: mb_test
