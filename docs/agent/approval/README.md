@@ -90,3 +90,9 @@ Implement `ApprovalFlow` as a Spring bean. That is all: the registry finds it by
   Start a real request with `POST /api/v1/flows/reimbursement` (example flow) to try the full flow.
 - If you edit a seeded `proposal_json`, recompute `proposal_hash` (`SHA2(proposal_json, 256)`), or approving it fails
   with `APPROVAL_INTEGRITY_FAILED`.
+
+## References
+
+- [Inside ModelGraphAgent: your agent as a graph](https://spring.io/blog/2026/12/09/spring-ai-modelgraphagent)
+- [Agentic AI for the JVM](https://hub.embabel.com/)
+    - [Github: Embabel Agent Framework](https://github.com/embabel/embabel-agent)

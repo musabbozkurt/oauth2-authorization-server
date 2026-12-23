@@ -1,7 +1,7 @@
 package mb.oauth2authorizationserver.service.approval;
 
-import mb.oauth2authorizationserver.exception.OAuth2AuthorizationServerServiceErrorCode;
 import mb.oauth2authorizationserver.exception.BaseException;
+import mb.oauth2authorizationserver.exception.OAuth2AuthorizationServerServiceErrorCode;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 

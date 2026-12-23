@@ -2,8 +2,8 @@ package mb.oauth2authorizationserver.service.impl;
 
 import mb.oauth2authorizationserver.data.entity.ApprovalRequestEntity;
 import mb.oauth2authorizationserver.data.repository.ApprovalRequestRepository;
-import mb.oauth2authorizationserver.exception.OAuth2AuthorizationServerServiceErrorCode;
 import mb.oauth2authorizationserver.exception.BaseException;
+import mb.oauth2authorizationserver.exception.OAuth2AuthorizationServerServiceErrorCode;
 import mb.oauth2authorizationserver.model.approval.ApprovedProposal;
 import mb.oauth2authorizationserver.model.enums.ApprovalDecision;
 import mb.oauth2authorizationserver.model.enums.ApprovalEngine;

@@ -192,7 +192,9 @@ src/main/java/mb/oauth2authorizationserver/
 │   ├── UserService.java
 │   ├── ai/
 │   │   ├── VectorStoreService.java
-│   │   └── WeatherService.java
+│   │   ├── WeatherService.java
+│   │   └── example/
+│   │       └── TripPlanner.java           # ModelGraphAgent example: tool loop, run storage, human approval
 │   ├── approval/                          # Approval flow structure (see docs/agent/approval/README.md)
 │   │   ├── ApprovalFlow.java              # Implement this to add a flow
 │   │   ├── ApprovalFlowEngine.java        # Pause/resume contract of an agent engine
