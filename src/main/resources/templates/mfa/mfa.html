@@ -1,0 +1,74 @@
+<!DOCTYPE HTML>
+<html lang="en" xmlns:th="http://www.thymeleaf.org">
+
+<head>
+    <title>Verify your sign-in</title>
+    <meta charset="utf-8"/>
+    <meta content="width=device-width, initial-scale=1" name="viewport"/>
+    <link crossorigin="anonymous" href="https://cdn.jsdelivr.net/npm/bootstrap@5.2.3/dist/css/bootstrap.min.css"
+          integrity="sha384-rbsA2VBKQhggwzxH7pPCaAqO46MgnOM80zW1RWuH61DGLwZJEdK2Kadq2F9CUG65" rel="stylesheet">
+</head>
+
+<body>
+<div class="container my-5" style="max-width: 480px">
+    <h1 class="mb-4">Verify your sign-in</h1>
+    <div class="alert alert-danger" th:if="${error}" th:text="${error}">error</div>
+
+    <!-- Step 1: password -->
+    <form method="post" th:action="@{/mfa/start}" th:if="${step == 'login'}">
+        <div class="mb-3">
+            <label class="form-label" for="clientId">Client id</label>
+            <input class="form-control" id="clientId" name="clientId" required th:value="${clientId}"/>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="username">Username</label>
+            <input autofocus class="form-control" id="username" name="username" required th:value="${username}"/>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="password">Password</label>
+            <input class="form-control" id="password" name="password" required type="password"/>
+        </div>
+        <button class="btn btn-primary" type="submit">Continue</button>
+    </form>
+
+    <!-- Step 2: send a code, then enter it. Repeats until the client's required number of factors passed. -->
+    <div th:if="${step == 'code'}">
+        <div class="alert alert-info" th:if="${sent}" th:text="'A code was sent by ' + ${sent}">sent</div>
+        <form class="mb-4" method="post" th:action="@{/mfa/send}">
+            <input name="challengeId" th:value="${challengeId}" type="hidden"/>
+            <input name="factors" th:value="${factorsCsv}" type="hidden"/>
+            <label class="form-label" for="sendFactor">Send a code by</label>
+            <div class="input-group">
+                <select class="form-select" id="sendFactor" name="factor">
+                    <option th:each="f : ${factors}" th:text="${f}" th:value="${f}">SMS_OTP</option>
+                </select>
+                <button class="btn btn-outline-secondary" type="submit">Send code</button>
+            </div>
+        </form>
+        <form method="post" th:action="@{/mfa/verify}">
+            <input name="challengeId" th:value="${challengeId}" type="hidden"/>
+            <input name="factors" th:value="${factorsCsv}" type="hidden"/>
+            <div class="mb-3">
+                <label class="form-label" for="verifyFactor">Code received by</label>
+                <select class="form-select" id="verifyFactor" name="factor">
+                    <option th:each="f : ${factors}" th:text="${f}" th:value="${f}">SMS_OTP</option>
+                </select>
+            </div>
+            <div class="mb-3">
+                <label class="form-label" for="code">Code</label>
+                <input autocomplete="one-time-code" autofocus class="form-control" id="code" inputmode="numeric"
+                       maxlength="6" name="code" placeholder="6-digit code" required/>
+            </div>
+            <button class="btn btn-primary" type="submit">Verify</button>
+        </form>
+    </div>
+
+    <!-- Step 3: done -->
+    <div th:if="${step == 'done'}">
+        <div class="alert alert-success">All required factors passed.</div>
+        <p>Give this one-time ticket to the application. It works once and expires soon.</p>
+        <code th:text="${ticket}">ticket</code>
+    </div>
+</div>
+</body>
+</html>

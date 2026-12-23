@@ -30,6 +30,7 @@ import mb.oauth2authorizationserver.constants.ServiceConstants;
 import mb.oauth2authorizationserver.data.entity.SecurityUser;
 import mb.oauth2authorizationserver.data.repository.AuthorizationRepository;
 import mb.oauth2authorizationserver.data.repository.UserRepository;
+import mb.oauth2authorizationserver.service.mfa.MfaService;
 import mb.oauth2authorizationserver.utils.SecurityUtils;
 import org.jspecify.annotations.NonNull;
 import org.redisson.api.RedissonClient;
@@ -194,6 +195,7 @@ public class SecurityConfig {
                                                      TokenService tokenService,
                                                      UserLoginAttemptService userLoginAttemptService,
                                                      CustomAuthenticationService customAuthenticationService,
+                                                     MfaService mfaService,
                                                      RedissonClient redissonClient,
                                                      ObjectProvider<PqcTokenEndpointSupport> pqcTokenEndpointSupport) {
         OAuth2AuthorizationService oAuth2AuthorizationService = new OAuth2AuthorizationServiceImpl(authorizationRepository, authorizationBuilderService, redissonClient);
@@ -231,7 +233,7 @@ public class SecurityConfig {
                     tokenEndpoint
                             .accessTokenRequestConverter(new CustomPasswordAuthenticationConverter())
                             .accessTokenRequestConverter(new LegacyOAuth2TokenEndpointAuthenticationConverter())
-                            .authenticationProvider(new CustomPasswordAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator(), userDetailsService(), tokenService, authorizationBuilderService, userLoginAttemptService, customAuthenticationService))
+                            .authenticationProvider(new CustomPasswordAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator(), userDetailsService(), tokenService, authorizationBuilderService, userLoginAttemptService, customAuthenticationService, mfaService))
                             .authenticationProvider(new CustomRefreshTokenAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator()))
                             .accessTokenRequestConverter(new JwtBearerGrantAuthenticationConverter())
                             .authenticationProvider(new JwtBearerGrantAuthenticationProvider(oAuth2AuthorizationService, tokenGenerator()))

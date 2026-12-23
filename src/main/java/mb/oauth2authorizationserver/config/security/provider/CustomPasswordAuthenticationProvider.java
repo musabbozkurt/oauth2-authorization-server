@@ -13,7 +13,10 @@ import mb.oauth2authorizationserver.config.security.service.UserLoginAttemptServ
 import mb.oauth2authorizationserver.constants.ErrorMessageConstants;
 import mb.oauth2authorizationserver.constants.ServiceConstants;
 import mb.oauth2authorizationserver.data.entity.SecurityUser;
+import mb.oauth2authorizationserver.exception.BaseException;
 import mb.oauth2authorizationserver.model.enums.LoginStatus;
+import mb.oauth2authorizationserver.service.mfa.MfaPolicy;
+import mb.oauth2authorizationserver.service.mfa.MfaService;
 import mb.oauth2authorizationserver.utils.SecurityUtils;
 import org.apache.commons.lang3.RandomStringUtils;
 import org.jspecify.annotations.NonNull;
@@ -62,6 +65,8 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class CustomPasswordAuthenticationProvider implements AuthenticationProvider {
 
+    private static final String MFA_TICKET = "mfa_ticket";
+
     private final OAuth2AuthorizationService authorizationService;
     private final OAuth2TokenGenerator<? extends OAuth2Token> tokenGenerator;
     private final UserDetailsService userDetailsService;
@@ -69,6 +74,7 @@ public class CustomPasswordAuthenticationProvider implements AuthenticationProvi
     private final AuthorizationBuilderService authorizationBuilderService;
     private final UserLoginAttemptService userLoginAttemptService;
     private final CustomAuthenticationService customAuthenticationService;
+    private final MfaService mfaService;
 
     @Override
     public Authentication authenticate(@NonNull Authentication authentication) throws AuthenticationException {
@@ -97,6 +103,8 @@ public class CustomPasswordAuthenticationProvider implements AuthenticationProvi
             userLoginAttemptService.addToUserLoginAttempt(user, LoginStatus.FAILURE);
             throw new OAuth2AuthenticationException(ErrorMessageConstants.PASSWORD_MISMATCH);
         }
+
+        requireMfaTicketWhenEnabled(registeredClient, customPasswordAuthenticationToken, username);
 
         Map<String, Object> additionalParameters = new HashMap<>();
 
@@ -191,6 +199,28 @@ public class CustomPasswordAuthenticationProvider implements AuthenticationProvi
     @Override
     public boolean supports(@NonNull Class<?> authentication) {
         return CustomPasswordAuthenticationToken.class.isAssignableFrom(authentication);
+    }
+
+    /**
+     * Only clients that turned MFA on in their settings need a ticket from the MFA flow; others are untouched.
+     */
+    private void requireMfaTicketWhenEnabled(RegisteredClient registeredClient, CustomPasswordAuthenticationToken token, String username) {
+        if (!MfaPolicy.of(registeredClient.getClientSettings().getSettings()).enabled()) {
+            return;
+        }
+        Object ticket = token.getAdditionalParameters().get(MFA_TICKET);
+        if (!(ticket instanceof String ticketValue) || ticketValue.isBlank()) {
+            throw new OAuth2AuthenticationException(new OAuth2Error("mfa_required", "MFA is required for this client. Pass the mfa_ticket issued by /api/v1/mfa.", SecurityUtils.ERROR_URI));
+        }
+        String verifiedUsername;
+        try {
+            verifiedUsername = mfaService.validateTicket(registeredClient.getClientId(), ticketValue);
+        } catch (BaseException _) {
+            throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, "The mfa_ticket is invalid or expired.", SecurityUtils.ERROR_URI));
+        }
+        if (!username.equals(verifiedUsername)) {
+            throw new OAuth2AuthenticationException(new OAuth2Error(OAuth2ErrorCodes.INVALID_GRANT, "The mfa_ticket belongs to another user.", SecurityUtils.ERROR_URI));
+        }
     }
 
     private void buildAdditionalParameters(Map<String, Object> additionalParameters, SecurityUser user, Set<String> scopes) {
