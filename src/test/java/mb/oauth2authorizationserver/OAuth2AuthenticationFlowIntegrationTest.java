@@ -1,6 +1,8 @@
 package mb.oauth2authorizationserver;
 
+import com.jayway.jsonpath.JsonPath;
 import lombok.extern.slf4j.Slf4j;
+import mb.oauth2authorizationserver.config.MfaCodeCaptureTestConfiguration;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
 import mb.oauth2authorizationserver.constants.ServiceConstants;
 import mb.oauth2authorizationserver.data.entity.SecurityUser;
@@ -9,12 +11,14 @@ import mb.oauth2authorizationserver.data.repository.ClientRepository;
 import mb.oauth2authorizationserver.data.repository.UserRepository;
 import mb.oauth2authorizationserver.model.enums.GrantType;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.Strings;
 import org.json.JSONObject;
 import org.junit.jupiter.api.Assertions;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
+import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -22,6 +26,7 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 import org.springframework.test.web.servlet.request.MockMvcRequestBuilders;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
 
@@ -46,6 +51,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @Slf4j
 @AutoConfigureMockMvc
+@Import(MfaCodeCaptureTestConfiguration.class)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, classes = RedisTestConfiguration.class)
 class OAuth2AuthenticationFlowIntegrationTest {
 
@@ -57,6 +63,10 @@ class OAuth2AuthenticationFlowIntegrationTest {
     private static final String USER = "User";
     private static final String PASSWORD = "password";
     private static final String USER_ROLE = "USER";
+
+    private static final String MFA_SETTINGS = """
+            {"@class":"java.util.Collections$UnmodifiableMap","mfa.factors":"SMS_OTP,EMAIL_OTP","mfa.required":1}
+            """;
 
     @Autowired
     private MockMvc mockMvc;
@@ -95,7 +105,9 @@ class OAuth2AuthenticationFlowIntegrationTest {
         Jwt jwt = jwtDecoder.decode(jsonObject.getString(OAuth2ParameterNames.ACCESS_TOKEN));
 
         // Assertions
-        Assertions.assertEquals(CLIENT_ID, jwt.getClaim("sub").toString());
+        Object sub = jwt.getClaim("sub");
+        Assertions.assertNotNull(sub);
+        Assertions.assertEquals(CLIENT_ID, sub.toString());
         Assertions.assertEquals(SCOPES, String.join(" ", Optional.ofNullable(jwt.getClaim("scope"))
                 .filter(List.class::isInstance)
                 .map(obj -> ((List<?>) obj).stream()
@@ -222,8 +234,12 @@ class OAuth2AuthenticationFlowIntegrationTest {
         Jwt jwt = jwtDecoder.decode(jsonResponse.getString(OAuth2ParameterNames.ACCESS_TOKEN));
 
         assertNotNull(jsonResponse.getString("access_token"));
-        assertEquals(USER, jwt.getClaim("user_name").toString());
-        assertEquals(CLIENT_ID, jwt.getClaim("client_id").toString());
+        Object userName = jwt.getClaim("user_name");
+        assertNotNull(userName);
+        Object clientId = jwt.getClaim("client_id");
+        assertNotNull(clientId);
+        assertEquals(USER, userName.toString());
+        assertEquals(CLIENT_ID, clientId.toString());
     }
 
     @Test
@@ -308,7 +324,7 @@ class OAuth2AuthenticationFlowIntegrationTest {
         Assertions.assertNotNull(jsonResponse.getString("access_token"));
         Assertions.assertNotNull(authorizationCodeResponse);
         Assertions.assertNotNull(authorizationCodeResponse.getContentAsString());
-        Assertions.assertTrue(jwt.getClaim("sub").toString().contains(USER));
+        Assertions.assertTrue(Strings.CS.contains(jwt.getClaimAsString("sub"), USER));
     }
 
     @Test
@@ -353,8 +369,8 @@ class OAuth2AuthenticationFlowIntegrationTest {
         Jwt jwt = jwtDecoder.decode(refreshTokenJsonObject.getString(OAuth2ParameterNames.ACCESS_TOKEN));
         JSONObject introspectedJsonObject = introspectTokenAndGetJsonObject(jwt.getTokenValue(), true);
 
-        Assertions.assertEquals(CLIENT_ID, jwt.getClaim("sub").toString());
-        Assertions.assertEquals("Test Access Token", jwt.getClaim("Test").toString());
+        Assertions.assertEquals(CLIENT_ID, jwt.getClaimAsString("sub"));
+        Assertions.assertEquals("Test Access Token", jwt.getClaimAsString("Test"));
         Assertions.assertEquals(CLIENT_ID, introspectedJsonObject.getString("client_id"));
         Assertions.assertEquals("Bearer", introspectedJsonObject.getString("token_type"));
     }
@@ -384,11 +400,100 @@ class OAuth2AuthenticationFlowIntegrationTest {
         JSONObject introspectedJsonObject = introspectTokenAndGetJsonObject(jwt.getTokenValue(), true);
 
         // Assertions - custom claims are in the JWT, not in the introspection response
-        Assertions.assertEquals(CLIENT_ID, jwt.getClaim("sub").toString());
-        Assertions.assertEquals("Test Access Token", jwt.getClaim("Test").toString());
+        Assertions.assertEquals(CLIENT_ID, jwt.getClaimAsString("sub"));
+        Assertions.assertEquals("Test Access Token", jwt.getClaimAsString("Test"));
         // Introspection only returns standard OAuth2 fields
         Assertions.assertEquals(CLIENT_ID, introspectedJsonObject.getString("client_id"));
         Assertions.assertEquals("Bearer", introspectedJsonObject.getString("token_type"));
+    }
+
+    @Test
+    void getGrantTypePasswordToken_ShouldRequireTicket_WhenClientEnablesMfa() throws Exception {
+        withClientSettings(MFA_SETTINGS, () -> mockMvc.perform(passwordGrant(null))
+                .andExpect(status().isBadRequest())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.error").value("mfa_required")));
+    }
+
+    @Test
+    void getGrantTypePasswordToken_ShouldSucceedOnce_WhenClientEnablesMfaAndTicketIsValid() throws Exception {
+        withClientSettings(MFA_SETTINGS, () -> {
+            String ticket = completeTwoFactor();
+
+            mockMvc.perform(passwordGrant(ticket))
+                    .andExpect(status().isOk())
+                    .andExpect(MockMvcResultMatchers.jsonPath("$.access_token").isNotEmpty());
+
+            // the ticket is single use
+            mockMvc.perform(passwordGrant(ticket))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(MockMvcResultMatchers.jsonPath("$.error").value("invalid_grant"));
+        });
+    }
+
+    @Test
+    void getGrantTypePasswordToken_ShouldFail_WhenMfaTicketIsInvalid() throws Exception {
+        withClientSettings(MFA_SETTINGS, () -> mockMvc.perform(passwordGrant("not-a-ticket"))
+                .andExpect(status().isBadRequest())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.error").value("invalid_grant")));
+    }
+
+    @Test
+    void getGrantTypePasswordToken_ShouldNotNeedTicket_WhenClientDisablesMfa() throws Exception {
+        withClientSettings("""
+                {"@class":"java.util.Collections$UnmodifiableMap","mfa.factors":"SMS_OTP","mfa.required":0}
+                """, () -> mockMvc.perform(passwordGrant(null))
+                .andExpect(status().isOk())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.access_token").isNotEmpty()));
+    }
+
+    @Test
+    void startMfa_ShouldBeRejected_WhenClientDisablesMfa() throws Exception {
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/mfa/start")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"clientId\":\"%s\",\"username\":\"%s\",\"password\":\"%s\"}".formatted(CLIENT_ID, USER, PASSWORD)))
+                .andExpect(status().isBadRequest())
+                .andExpect(MockMvcResultMatchers.jsonPath("$.errorCode").value("MFA_NOT_REQUIRED"));
+    }
+
+    private void withClientSettings(String settings, Body body) throws Exception {
+        var client = clientRepository.findByClientId(CLIENT_ID).orElseThrow();
+        String original = client.getClientSettings();
+        client.setClientSettings(settings);
+        clientRepository.save(client);
+        try {
+            body.run();
+        } finally {
+            client.setClientSettings(original);
+            clientRepository.save(client);
+        }
+    }
+
+    private MockHttpServletRequestBuilder passwordGrant(String ticket) {
+        MockHttpServletRequestBuilder request = MockMvcRequestBuilders.post("/oauth2/token")
+                .param("grant_type", ServiceConstants.CUSTOM_PASSWORD)
+                .param("username", USER)
+                .param("password", PASSWORD)
+                .header("Authorization", generateBasicAuthHeader());
+        return ticket == null ? request : request.param("mfa_ticket", ticket);
+    }
+
+    private String completeTwoFactor() throws Exception {
+        String json = """
+                {"clientId":"%s","username":"%s","password":"%s"}""".formatted(CLIENT_ID, USER, PASSWORD);
+        String challengeId = JsonPath.read(mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/mfa/start")
+                        .contentType(MediaType.APPLICATION_JSON).content(json))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.challengeId");
+
+        mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/mfa/send")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"challengeId\":\"%s\",\"factor\":\"SMS_OTP\"}".formatted(challengeId)))
+                .andExpect(status().isNoContent());
+
+        String code = MfaCodeCaptureTestConfiguration.CODES.get(USER + ":SMS_OTP");
+        return JsonPath.read(mockMvc.perform(MockMvcRequestBuilders.post("/api/v1/mfa/verify")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"challengeId\":\"%s\",\"factor\":\"SMS_OTP\",\"code\":\"%s\"}".formatted(challengeId, code)))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(), "$.ticket");
     }
 
     private String generateBasicAuthHeader() {
@@ -418,8 +523,8 @@ class OAuth2AuthenticationFlowIntegrationTest {
         JSONObject introspectedJsonObject = introspectTokenAndGetJsonObject(jwt.getTokenValue(), true);
 
         // Assertions - custom claims are in the JWT, not in the introspection response
-        Assertions.assertEquals(CLIENT_ID, jwt.getClaim("sub").toString());
-        Assertions.assertEquals("Test Access Token", jwt.getClaim("Test").toString());
+        Assertions.assertEquals(CLIENT_ID, jwt.getClaimAsString("sub"));
+        Assertions.assertEquals("Test Access Token", jwt.getClaimAsString("Test"));
         // Introspection only returns standard OAuth2 fields
         Assertions.assertEquals(CLIENT_ID, introspectedJsonObject.getString("client_id"));
         Assertions.assertEquals("Bearer", introspectedJsonObject.getString("token_type"));
@@ -485,8 +590,8 @@ class OAuth2AuthenticationFlowIntegrationTest {
         Assertions.assertNotNull(jsonResponse.getString("access_token"));
         Assertions.assertNotNull(authorizationCodeResponse);
         Assertions.assertNotNull(authorizationCodeResponse.getContentAsString());
-        Assertions.assertEquals(USER, jwt.getClaim("user_name").toString());
-        Assertions.assertEquals(CLIENT_ID, jwt.getClaim("client_id").toString());
+        Assertions.assertEquals(USER, jwt.getClaimAsString("user_name"));
+        Assertions.assertEquals(CLIENT_ID, jwt.getClaimAsString("client_id"));
     }
 
     private JSONObject introspectTokenAndGetJsonObject(String token, boolean active) throws Exception {
@@ -513,5 +618,9 @@ class OAuth2AuthenticationFlowIntegrationTest {
         Assertions.assertEquals(jsonResponse.getBoolean("active"), active);
 
         return jsonResponse;
+    }
+
+    private interface Body {
+        void run() throws Exception;
     }
 }

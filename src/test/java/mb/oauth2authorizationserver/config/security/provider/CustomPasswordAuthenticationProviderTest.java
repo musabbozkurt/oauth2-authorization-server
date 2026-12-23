@@ -9,6 +9,8 @@ import mb.oauth2authorizationserver.constants.ErrorMessageConstants;
 import mb.oauth2authorizationserver.constants.ServiceConstants;
 import mb.oauth2authorizationserver.data.entity.Authority;
 import mb.oauth2authorizationserver.data.entity.SecurityUser;
+import mb.oauth2authorizationserver.service.mfa.MfaService;
+import org.jspecify.annotations.NonNull;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -41,6 +43,7 @@ import org.springframework.security.oauth2.server.authorization.token.OAuth2Toke
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -83,6 +86,9 @@ class CustomPasswordAuthenticationProviderTest {
     @Mock
     private CustomAuthenticationService customAuthenticationService;
 
+    @Mock
+    private MfaService mfaService;
+
     private OAuth2ClientAuthenticationToken clientPrincipal;
 
     @BeforeEach
@@ -96,7 +102,8 @@ class CustomPasswordAuthenticationProviderTest {
                 tokenService,
                 authorizationBuilderService,
                 userLoginAttemptService,
-                customAuthenticationService
+                customAuthenticationService,
+                mfaService
         );
 
         RegisteredClient registeredClient = RegisteredClient.withId("test-client-id")
@@ -121,12 +128,12 @@ class CustomPasswordAuthenticationProviderTest {
                 .build();
         AuthorizationServerContext authorizationServerContext = new AuthorizationServerContext() {
             @Override
-            public String getIssuer() {
-                return authorizationServerSettings.getIssuer();
+            public @NonNull String getIssuer() {
+                return Objects.requireNonNull(authorizationServerSettings.getIssuer());
             }
 
             @Override
-            public AuthorizationServerSettings getAuthorizationServerSettings() {
+            public @NonNull AuthorizationServerSettings getAuthorizationServerSettings() {
                 return authorizationServerSettings;
             }
         };
@@ -300,7 +307,9 @@ class CustomPasswordAuthenticationProviderTest {
 
         OAuth2AuthenticationException ex = assertThrows(OAuth2AuthenticationException.class, () -> customPasswordAuthenticationProvider.authenticate(authentication));
         assertEquals(OAuth2ErrorCodes.SERVER_ERROR, ex.getError().getErrorCode());
-        assertTrue(ex.getError().getDescription().contains("refresh token"));
+        String description = ex.getError().getDescription();
+        assertNotNull(description);
+        assertTrue(description.contains("refresh token"));
         verify(authorizationService, never()).save(any());
     }
 
