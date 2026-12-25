@@ -11,8 +11,7 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.Map;
 
 /**
- * Publishes the ML-DSA verification key so resource servers (for example the future secure-service) can verify
- * post-quantum access tokens.
+ * Publishes the ML-DSA verification key so resource servers can verify post-quantum access tokens.
  *
  * <p>The endpoint is public (it only exposes the public key) and exists only when {@code pqc.enabled=true}. The
  * standard RSA key set stays at the default OAuth2 JWKS endpoint; this PQ path is configurable via

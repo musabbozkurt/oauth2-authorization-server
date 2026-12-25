@@ -1,5 +1,8 @@
 # Post-Quantum (PQ) Token Flow
 
+> **Scope note.** This page documents the opt-in ML-DSA token flow only. The overall assessment (transport, key
+> handling, what we are not worried about) is in [POST_QUANTUM_READINESS.md](POST_QUANTUM_READINESS.md).
+
 An **opt-in** OAuth2 flow that issues access tokens signed with **ML-DSA** (NIST FIPS 204, formerly CRYSTALS-Dilithium)
 instead of RSA. It runs next to the existing flows and does not change them.
 
@@ -15,8 +18,7 @@ With `pqc.enabled=false` (the default) no PQ bean, endpoint or grant exists and 
 ## Why
 
 RSA signatures can be forged by a large quantum computer. Access tokens are short-lived, so this is not urgent, but the
-resource servers (for example the future `secure-service`) need a way to verify PQ tokens before the migration is
-forced.
+resource servers need a way to verify PQ tokens before the migration is forced.
 This flow lets us test it end to end now. Transport protection (hybrid TLS) is a separate topic and is not part of this
 change.
 
@@ -132,7 +134,7 @@ reordered.
   Rotation: replace the files (new `kid`); publish the old public key until old tokens expire (single key per server
   for now).
 
-## Verifying tokens in another service (for example secure-service, later)
+## Verifying tokens in a resource server
 
 1. Fetch `GET /oauth2/pqc/jwks` and read the `AKP` key (`alg`, `kid`, `pub`).
 2. Rebuild the public key from the raw `pub` bytes (wrap them in an X.509 `SubjectPublicKeyInfo` for the ML-DSA OID)with
