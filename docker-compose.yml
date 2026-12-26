@@ -112,7 +112,7 @@ services:
       - oauth2-network
 
   ollama:
-    image: ollama/ollama:0.40.25
+    image: ollama/ollama:0.40.26
     container_name: ollama
     ports:
       - "11434:11434"
@@ -130,7 +130,7 @@ services:
 
   # One-shot job: pulls the embedding model into the shared ollama volume, then exits
   ollama-pull-models:
-    image: ollama/ollama:0.40.25
+    image: ollama/ollama:0.40.26
     container_name: ollama-pull-models
     depends_on:
       ollama:
