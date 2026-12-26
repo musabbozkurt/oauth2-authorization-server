@@ -1,0 +1,17 @@
+name: Set up JDK from pom.xml
+description: Installs the JDK version declared as <java.version> in pom.xml (single source of truth) with the Maven cache.
+
+runs:
+  using: composite
+  steps:
+    - name: Read java.version from pom.xml
+      id: pom
+      shell: bash
+      run: echo "version=$(sed -n 's:.*<java.version>\(.*\)</java.version>.*:\1:p' pom.xml | head -1)" >> "$GITHUB_OUTPUT"
+
+    - name: Set up JDK ${{ steps.pom.outputs.version }}
+      uses: actions/setup-java@v6
+      with:
+        java-version: ${{ steps.pom.outputs.version }}
+        distribution: temurin
+        cache: maven

@@ -2,11 +2,12 @@
 
 ## Project Overview
 
-**OAuth2 Authorization Server** built with **Spring Boot 4** and **Java 27**. A feature-rich, production-oriented
-OAuth2 authorization server with extensive AI/LLM integration, enterprise security, and full observability.
+**OAuth2 Authorization Server** built with **Spring Boot** and **Java** (versions: see `pom.xml`). A feature-rich,
+production-oriented OAuth2 authorization server with extensive AI/LLM integration, enterprise security, and full
+observability.
 
 - **Build tool**: Maven
-- **Framework**: Spring Boot 4, Spring Security OAuth2 Authorization Server
+- **Framework**: Spring Boot, Spring Security OAuth2 Authorization Server
 - **AI Framework**: Spring AI 2
 - **Runtime port**: 9000
 - **Package**: `mb.oauth2authorizationserver`
@@ -353,7 +354,7 @@ An agent proposes, a human approves or denies, and only an approval runs the sid
 
 ### Prerequisites
 
-- Java 27
+- Java (version: `java.version` in `pom.xml`)
 - Maven
 - Docker
 

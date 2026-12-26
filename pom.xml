@@ -865,7 +865,6 @@
                 <configuration>
                     <argLine>
                         --enable-preview
-                        <!-- Java 27 -->
                         --add-modules=jdk.incubator.vector
                         --enable-native-access=ALL-UNNAMED
                         --add-opens java.base/java.lang=ALL-UNNAMED

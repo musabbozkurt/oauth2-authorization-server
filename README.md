@@ -1,8 +1,16 @@
-## OAuth2 Authorization Server with Spring Boot 4 and Java 27
+## OAuth2 Authorization Server with Spring Boot and Java
+
+#### Versions (single sources)
+
+- Java: `<java.version>` in `pom.xml`. CI reads it through `.github/actions/setup-java`. The Dockerfile image tags and
+  `JAVA_HOME` path, and `projectJDK` in `.github/qodana.yaml`, follow it and are bumped by
+  `docs/scripts/update-versions.sh java`.
+- Spring Boot: `<parent>` in `pom.xml` (auto-updated by the dependency-update workflow).
 
 #### Prerequisites
 
-- Java 27 should be installed --> `export JAVA_HOME=$(/usr/libexec/java_home -v 27)`
+- The Java version from `pom.xml` should be installed -->
+  `export JAVA_HOME=$(/usr/libexec/java_home -v "$(sed -n 's:.*<java.version>\(.*\)</java.version>.*:\1:p' pom.xml | head -1)")`
 - Maven should be installed
 - Docker should be installed
 - Postman can be installed
@@ -115,7 +123,7 @@ standalone projects; the Maven scanner retains its test-only exclusion.
 
 #### How to Run and Test with CDC (Class Data Sharing)
 
-- Java 27+ should be installed
+- The Java version from `pom.xml` (or newer) should be installed
 - Run `./mvnw clean install` or`./mvnw clean install -Paot` or `./mvnw -Paot package` command to build the application
   with AOT
 - Run `docker-compose up -d` command to run necessary services
@@ -124,7 +132,7 @@ standalone projects; the Maven scanner retains its test-only exclusion.
 
 #### How to Run and Test Native Image with GraalVM
 
-- Java 27 GraalVM edition should be installed
+- The GraalVM edition of the Java version from `pom.xml` should be installed
 - Run `docker-compose up -d` command to run necessary services
 - Run `./mvnw -Pnative native:compile` or `./mvnw -Pnative native:compile -DskipTests` command to build the native image
 - Run `./target/oauth2-authorization-server` command to run the native image
