@@ -86,7 +86,7 @@ USER nonroot
 
 EXPOSE 9000
 
-# --enable-native-access=ALL-UNNAMED: Java 27 requires explicit permission
+# --enable-native-access=ALL-UNNAMED: recent JDKs require explicit permission
 # for libraries accessing native code (Netty, Jedis, gRPC, Redisson, etc.)
 ENTRYPOINT ["java", \
   "--enable-native-access=ALL-UNNAMED", \

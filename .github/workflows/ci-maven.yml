@@ -20,10 +20,18 @@ on:
     branches: [ "main" ]
     types: [ opened, synchronize, reopened, ready_for_review ]
 
+# A newer push to the same PR cancels the older run
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   check_compose_images:
     name: Check docker-compose image versions
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v7
       - name: Check Docker Compose image versions
@@ -35,6 +43,7 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       TESTCONTAINERS_REUSE_ENABLE: false # https://java.testcontainers.org/features/reuse/
 
@@ -45,16 +54,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v7
-      - name: Set up JDK 27
-        uses: actions/setup-java@v6
-        with:
-          java-version: '27'
-          distribution: 'temurin'
-          cache: maven
+      - name: Set up JDK
+        uses: ./.github/actions/setup-java
       - name: Build with Maven
-        run: mvn -B package --file pom.xml
+        run: mvn -B -ntp package --file pom.xml
 
+      # Image push and dependency graph need repository secrets/write access, so they run on pushes only
       - name: Build and Push Docker Image
+        if: github.event_name == 'push'
         uses: mr-smithers-excellent/docker-build-push@v6
         with:
           image: musabbozkurt/github-projects
@@ -65,6 +72,7 @@ jobs:
 
       # Optional: Uploads the full dependency graph to GitHub to improve the quality of Dependabot alerts this repository can receive
       - name: Update dependency graph
+        if: github.event_name == 'push'
         uses: advanced-security/maven-dependency-submission-action@571e99aab1055c2e71a1e2309b9691de18d6b7d6
 
   success-job:

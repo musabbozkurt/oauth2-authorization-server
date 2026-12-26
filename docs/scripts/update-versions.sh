@@ -27,7 +27,7 @@ MVN="./mvnw"
 [ -f "$MVN" ] || MVN="mvn"
 
 # Files touched by the Java upgrade; each gets a <file>.versionsBackup so `revert` can restore it.
-JAVA_FILES=(pom.xml .github/workflows/*.yml Dockerfile DockerfileForAOTCache README.md docs/PROJECT_STRUCTURE.md)
+JAVA_FILES=(pom.xml .github/qodana.yaml Dockerfile DockerfileForAOTCache)
 
 RULES_ARG="-Dmaven.version.rules=file://\${project.basedir}/version-rules.xml"
 
@@ -57,11 +57,9 @@ update_java() {
     $MVN versions:set-property -Dproperty=java.version -DnewVersion="$latest" -DgenerateBackupPoms=false | cat
   fi
 
-  sed -i.bak -E "s/java-version: '[0-9]+'/java-version: '${latest}'/; s/Set up JDK [0-9]+/Set up JDK ${latest}/" .github/workflows/*.yml
-  sed -i.bak -E "s/<!-- Java [0-9]+ -->/<!-- Java ${latest} -->/" pom.xml
-  # Skip lines with URLs so third-party titles (e.g. "Java 21" in a video title) are not rewritten.
-  sed -i.bak -E "/https?:\/\//! s/Java [0-9]+([^0-9]|$)/Java ${latest}\1/g; /https?:\/\//! s/-v [0-9]+\)/-v ${latest})/g" README.md docs/PROJECT_STRUCTURE.md
-  rm -f .github/workflows/*.yml.bak pom.xml.bak README.md.bak docs/PROJECT_STRUCTURE.md.bak
+  # CI (.github/actions/setup-java) and docs read the version from pom.xml, so only qodana.yaml pins it.
+  sed -i.bak -E "s/^projectJDK: \"[0-9]+\"/projectJDK: \"${latest}\"/" .github/qodana.yaml
+  rm -f .github/qodana.yaml.bak
 
   maven_tag_now=$(sed -n 's/^FROM maven:\([^ ]*\).*/\1/p' Dockerfile | head -1)
   maven_tag_new=$(echo "$maven_tag_now" | sed -E "s/eclipse-temurin-[0-9]+-/eclipse-temurin-${latest}-/")

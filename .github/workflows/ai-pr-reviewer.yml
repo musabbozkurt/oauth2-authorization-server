@@ -126,12 +126,8 @@ jobs:
       - name: Test reviewer safeguards
         run: python -m unittest discover -s "$REVIEW_AGENT_DIR" -p 'test_*.py'
 
-      - name: Set up JDK 27
-        uses: actions/setup-java@v6
-        with:
-          java-version: '27'
-          distribution: 'temurin'
-          cache: maven
+      - name: Set up JDK
+        uses: ./.github/actions/setup-java
 
       - name: Cache Ollama models
         if: env.USE_OLLAMA == 'true'
