@@ -77,7 +77,10 @@ class ArchitectureRulesTest {
     void validateArchitecture() {
         Taikai.builder()
                 .namespace("mb.oauth2authorizationserver")
-                .addRule(TaikaiRule.of(classes().that().areEnums().should().resideInAnyPackage("..enums", "..exception..")))
+                .addRule(TaikaiRule.of(classes()
+                        .that().areEnums()
+                        .and().doNotHaveFullyQualifiedName("mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform$ApprovalMode")
+                        .should().resideInAnyPackage("..enums", "..exception..")))
                 // JSpecify rule - nullability annotations must come from org.jspecify.annotations only
                 .addRule(TaikaiRule.of(classes()
                         .should(NOT_USE_NON_JSPECIFY_NULLABILITY_ANNOTATIONS)

@@ -1,20 +1,14 @@
 package mb.oauth2authorizationserver.service.ai.harness;
 
 import com.embabel.agent.test.unit.FakeOperationContext;
-import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.AuditedMutationService;
-import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.PolicyEvaluation;
-import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.ProductApprovalAgent;
-import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.ProductApprovalRequest;
-import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.SafeFileService;
-import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.SafeShellService;
-import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.VerificationReport;
-import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.WorkflowOutcome;
+import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.*;
 import mb.oauth2authorizationserver.service.ai.harness.consumer.AgentHarnessRedisListener;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -55,7 +49,7 @@ class ProductApprovalAgentTest {
         jdbcTemplate = mock(JdbcTemplate.class);
         redisTemplate = mock(StringRedisTemplate.class);
 
-        mutationService = new AuditedMutationService(jdbcTemplate, redisTemplate);
+        mutationService = new AuditedMutationService(jdbcTemplate, redisTemplate, new ObjectMapper());
         agent = new ProductApprovalAgent(fileService, shellService, mutationService);
 
         fileService.writeFile("policies/product-policy.md", "All products must include a non-empty SKU.");
@@ -111,9 +105,9 @@ class ProductApprovalAgentTest {
     }
 
     @Test
-    void finalizeProductApproval_ShouldApproveInDbAndPublishRedisPubSubEvent_WhenEvaluationAndVerificationPass() {
+    void finalizeProductApproval_ShouldApproveInDbAndPublishRedisPubSubEvent_WhenAutoModeAndLowRisk() {
         // Arrange
-        var request = new ProductApprovalRequest("prod-101", "{}", "engineer@example.com");
+        var request = new ProductApprovalRequest("prod-101", "{}", "engineer@example.com", AgentHarnessPlatform.ApprovalMode.AUTO);
         var evaluation = new PolicyEvaluation(true, "LOW", "Valid SKU", "{}");
         var verification = new VerificationReport(true, "OK");
 
@@ -124,7 +118,41 @@ class ProductApprovalAgentTest {
         assertEquals("APPROVED", outcome.finalStatus());
         assertEquals("prod-101", outcome.entityId());
         verify(jdbcTemplate).update(contains("UPDATE products SET status = ?"), eq("APPROVED"), eq("prod-101"));
-        verify(redisTemplate).convertAndSend(eq("product.approval.events"), contains("\"status\": \"APPROVED\""));
+        verify(redisTemplate).convertAndSend(eq(AgentHarnessPlatform.PRODUCT_APPROVAL_EVENTS), contains("\"status\": \"APPROVED\""));
+    }
+
+    @Test
+    void finalizeProductApproval_ShouldRouteToManualReview_WhenApprovalModeIsManualEvenIfLowRisk() {
+        // Arrange
+        var request = new ProductApprovalRequest("prod-404", "{}", "engineer@example.com", AgentHarnessPlatform.ApprovalMode.MANUAL);
+        var evaluation = new PolicyEvaluation(true, "LOW", "Valid SKU", "{}");
+        var verification = new VerificationReport(true, "OK");
+
+        // Act
+        WorkflowOutcome outcome = agent.finalizeProductApproval(request, evaluation, verification);
+
+        // Assertions
+        assertEquals("PENDING_MANUAL_REVIEW", outcome.finalStatus());
+        assertTrue(outcome.auditSummary().contains("mode=MANUAL"));
+        verify(jdbcTemplate).update(contains("UPDATE products SET status = ?"), eq("PENDING_MANUAL_REVIEW"), eq("prod-404"));
+        verify(redisTemplate).convertAndSend(eq(AgentHarnessPlatform.PRODUCT_MANUAL_REVIEW_EVENTS), contains("\"status\": \"PENDING_MANUAL_REVIEW\""));
+    }
+
+    @Test
+    void finalizeProductApproval_ShouldRouteToManualReview_WhenAutoModeAndHighRisk() {
+        // Arrange
+        var request = new ProductApprovalRequest("prod-505", "{}", "engineer@example.com", AgentHarnessPlatform.ApprovalMode.AUTO);
+        var evaluation = new PolicyEvaluation(true, "HIGH", "High-value item over 1000", "{}");
+        var verification = new VerificationReport(true, "OK");
+
+        // Act
+        WorkflowOutcome outcome = agent.finalizeProductApproval(request, evaluation, verification);
+
+        // Assertions
+        assertEquals("PENDING_MANUAL_REVIEW", outcome.finalStatus());
+        assertTrue(outcome.auditSummary().contains("riskLevel=HIGH"));
+        verify(jdbcTemplate).update(contains("UPDATE products SET status = ?"), eq("PENDING_MANUAL_REVIEW"), eq("prod-505"));
+        verify(redisTemplate).convertAndSend(eq(AgentHarnessPlatform.PRODUCT_MANUAL_REVIEW_EVENTS), contains("\"status\": \"PENDING_MANUAL_REVIEW\""));
     }
 
     @Test
@@ -140,11 +168,53 @@ class ProductApprovalAgentTest {
         // Assertions
         assertEquals("REJECTED", outcome.finalStatus());
         verify(jdbcTemplate).update(contains("UPDATE products SET status = ?"), eq("REJECTED"), eq("prod-303"));
-        verify(redisTemplate).convertAndSend(eq("product.approval.events"), contains("\"status\": \"REJECTED\""));
+        verify(redisTemplate).convertAndSend(eq(AgentHarnessPlatform.PRODUCT_APPROVAL_EVENTS), contains("\"status\": \"REJECTED\""));
     }
 
     @Test
-    void onProductSubmission_ShouldDispatchWorkflow_WhenValidRequestReceived() {
+    void resolveManualApproval_ShouldApproveAndPublishEvent_WhenHumanReviewerApproves() {
+        // Arrange
+        var decision = new ManualApprovalDecision("prod-404", true, "lead-reviewer@example.com", "Verified supplier invoice");
+
+        // Act
+        WorkflowOutcome outcome = agent.resolveManualApproval(decision);
+
+        // Assertions
+        assertEquals("APPROVED", outcome.finalStatus());
+        assertEquals("prod-404", outcome.entityId());
+        assertTrue(outcome.auditSummary().contains("lead-reviewer@example.com"));
+        verify(jdbcTemplate).update(contains("UPDATE products SET status = ?"), eq("APPROVED"), eq("prod-404"));
+        verify(redisTemplate).convertAndSend(eq(AgentHarnessPlatform.PRODUCT_APPROVAL_EVENTS), contains("\"status\": \"APPROVED\""));
+    }
+
+    @Test
+    void resolveManualApproval_ShouldRejectAndPublishEvent_WhenHumanReviewerRejects() {
+        // Arrange
+        var decision = new ManualApprovalDecision("prod-404", false, "lead-reviewer@example.com", "Duplicate catalog item");
+
+        // Act
+        WorkflowOutcome outcome = agent.resolveManualApproval(decision);
+
+        // Assertions
+        assertEquals("REJECTED", outcome.finalStatus());
+        verify(jdbcTemplate).update(contains("UPDATE products SET status = ?"), eq("REJECTED"), eq("prod-404"));
+        verify(redisTemplate).convertAndSend(eq(AgentHarnessPlatform.PRODUCT_APPROVAL_EVENTS), contains("\"status\": \"REJECTED\""));
+    }
+
+    @Test
+    void publishSubmissionRequest_ShouldSendSerializedRequestToRedisChannel_WhenCalled() {
+        // Arrange
+        var request = new ProductApprovalRequest("prod-707", "{\"sku\":\"SKU-707\"}", "engineer@example.com", AgentHarnessPlatform.ApprovalMode.MANUAL);
+
+        // Act
+        mutationService.publishSubmissionRequest(request);
+
+        // Assertions
+        verify(redisTemplate).convertAndSend(eq(AgentHarnessPlatform.PRODUCT_SUBMISSION_REQUESTS), contains("\"productId\":\"prod-707\""));
+    }
+
+    @Test
+    void onProductApproval_ShouldDispatchWorkflow_WhenValidRequestReceived() {
         // Arrange
         AgentHarnessDispatcherService dispatcher = mock(AgentHarnessDispatcherService.class);
         AgentHarnessRedisListener listener = new AgentHarnessRedisListener(dispatcher);
@@ -153,14 +223,14 @@ class ProductApprovalAgentTest {
         when(dispatcher.dispatchProductApproval(request)).thenReturn(new WorkflowOutcome("prod-101", "APPROVED", "Valid SKU"));
 
         // Act
-        assertDoesNotThrow(() -> listener.onProductSubmission(request));
+        assertDoesNotThrow(() -> listener.onProductApproval(request));
 
         // Assertions
         verify(dispatcher).dispatchProductApproval(request);
     }
 
     @Test
-    void onProductSubmission_ShouldSwallowException_WhenDispatcherThrowsException() {
+    void onProductApproval_ShouldSwallowException_WhenDispatcherThrowsException() {
         // Arrange
         AgentHarnessDispatcherService dispatcher = mock(AgentHarnessDispatcherService.class);
         AgentHarnessRedisListener listener = new AgentHarnessRedisListener(dispatcher);
@@ -169,10 +239,34 @@ class ProductApprovalAgentTest {
         when(dispatcher.dispatchProductApproval(request)).thenThrow(new RuntimeException("LLM provider timeout"));
 
         // Act
-        assertDoesNotThrow(() -> listener.onProductSubmission(request));
+        assertDoesNotThrow(() -> listener.onProductApproval(request));
 
         // Assertions
         verify(dispatcher).dispatchProductApproval(request);
+    }
+
+    @Test
+    void onProductApprovalEvent_ShouldConsumeEventWithoutError_WhenApprovalEventReceived() {
+        // Arrange
+        AgentHarnessDispatcherService dispatcher = mock(AgentHarnessDispatcherService.class);
+        AgentHarnessRedisListener listener = new AgentHarnessRedisListener(dispatcher);
+        var event = new ProductApprovalEvent("prod-101", "PRODUCT", "APPROVED", "Valid SKU");
+
+        // Act
+        // Assertions
+        assertDoesNotThrow(() -> listener.onProductApprovalEvent(event));
+    }
+
+    @Test
+    void onProductManualReviewRequested_ShouldConsumeEscalationWithoutError_WhenManualReviewEventReceived() {
+        // Arrange
+        AgentHarnessDispatcherService dispatcher = mock(AgentHarnessDispatcherService.class);
+        AgentHarnessRedisListener listener = new AgentHarnessRedisListener(dispatcher);
+        var event = new ProductApprovalEvent("prod-404", "PRODUCT", "PENDING_MANUAL_REVIEW", "Manual review required");
+
+        // Act
+        // Assertions
+        assertDoesNotThrow(() -> listener.onProductManualReviewRequested(event));
     }
 
     @Test

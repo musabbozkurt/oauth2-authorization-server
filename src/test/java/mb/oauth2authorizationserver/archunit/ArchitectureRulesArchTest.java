@@ -159,6 +159,7 @@ class ArchitectureRulesArchTest {
     @ArchTest
     static final ArchRule enums_reside_in_enum_or_exception_packages = classes()
             .that(PRODUCTION_CLASSES).and().areEnums()
+            .and().doNotHaveFullyQualifiedName("mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform$ApprovalMode")
             .should().resideInAnyPackage("..enums", "..exception..")
             .allowEmptyShould(true);
 

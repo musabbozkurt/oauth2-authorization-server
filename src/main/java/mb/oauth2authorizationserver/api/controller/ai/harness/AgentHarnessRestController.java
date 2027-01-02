@@ -2,6 +2,7 @@ package mb.oauth2authorizationserver.api.controller.ai.harness;
 
 import lombok.RequiredArgsConstructor;
 import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessDispatcherService;
+import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.ManualApprovalDecision;
 import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.ProductApprovalRequest;
 import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.WorkflowOutcome;
 import org.springframework.http.ResponseEntity;
@@ -11,8 +12,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Synchronous REST API entry point allowing internal admin tools or engineers
- * to trigger {@link mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform} workflows on demand.
+ * REST API entry point allowing internal admin tools or engineers
+ * to trigger {@link mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform} workflows.
  */
 @RestController
 @RequiredArgsConstructor
@@ -21,15 +22,18 @@ public class AgentHarnessRestController {
 
     private final AgentHarnessDispatcherService agentHarnessDispatcherService;
 
-    /**
-     * Triggers the Product Approval & Editing agent workflow and returns the audited outcome.
-     *
-     * @param request Incoming product approval payload
-     * @return HTTP 200 with {@link WorkflowOutcome}
-     */
     @PostMapping("/products/approve")
     public ResponseEntity<WorkflowOutcome> approveProduct(@RequestBody ProductApprovalRequest request) {
-        WorkflowOutcome outcome = agentHarnessDispatcherService.dispatchProductApproval(request);
-        return ResponseEntity.ok(outcome);
+        return ResponseEntity.ok(agentHarnessDispatcherService.dispatchProductApproval(request));
+    }
+
+    @PostMapping("/products/approve/async")
+    public ResponseEntity<WorkflowOutcome> approveProductAsync(@RequestBody ProductApprovalRequest request) {
+        return ResponseEntity.accepted().body(agentHarnessDispatcherService.enqueueProductApproval(request));
+    }
+
+    @PostMapping("/products/manual-approve")
+    public ResponseEntity<WorkflowOutcome> resolveManualApproval(@RequestBody ManualApprovalDecision decision) {
+        return ResponseEntity.ok(agentHarnessDispatcherService.dispatchManualApproval(decision));
     }
 }

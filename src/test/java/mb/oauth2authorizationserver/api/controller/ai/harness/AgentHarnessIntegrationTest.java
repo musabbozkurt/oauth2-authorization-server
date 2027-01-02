@@ -9,6 +9,7 @@ import mb.oauth2authorizationserver.config.LgtmStackTestConfiguration;
 import mb.oauth2authorizationserver.config.OllamaTestContainer;
 import mb.oauth2authorizationserver.config.RedisTestConfiguration;
 import mb.oauth2authorizationserver.config.TestSecurityConfig;
+import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform;
 import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.ProductApprovalRequest;
 import mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform.WorkflowOutcome;
 import org.junit.jupiter.api.BeforeEach;
@@ -340,6 +341,50 @@ class AgentHarnessIntegrationTest extends BaseUnitTest {
         assertThat(response.getResponseBody()).isNotNull();
         assertThat(response.getResponseBody().finalStatus()).isEqualTo("APPROVED");
         assertThat(tempWorkspace.resolve("staged/prod-it-606.json")).exists();
+    }
+
+    @Test
+    void approveAndManualApprove_ShouldParkInPendingManualReviewThenApprove_WhenApprovalModeIsManual() {
+        // Arrange
+        String payload = """
+                {
+                  "sku": "SKU-IT-707",
+                  "name": "Enterprise Server Rack",
+                  "price": 250.00
+                }
+                """;
+        var manualRequest = new ProductApprovalRequest(
+                "prod-it-707", payload, "integration-tester@example.com", AgentHarnessPlatform.ApprovalMode.MANUAL
+        );
+
+        // Act 1: Submit with ApprovalMode.MANUAL
+        EntityExchangeResult<WorkflowOutcome> parkResponse = restTestClient.post()
+                .uri("/api/v1/harness/products/approve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(manualRequest)
+                .exchange()
+                .returnResult(WorkflowOutcome.class);
+
+        // Assertions 1: Parked in PENDING_MANUAL_REVIEW
+        assertThat(parkResponse.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(parkResponse.getResponseBody()).isNotNull();
+        assertThat(parkResponse.getResponseBody().finalStatus()).isEqualTo("PENDING_MANUAL_REVIEW");
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM products WHERE id = ?", String.class, "prod-it-707")).isEqualTo("PENDING_MANUAL_REVIEW");
+
+        // Act 2: Human reviewer approves via /products/manual-approve
+        var decision = new AgentHarnessPlatform.ManualApprovalDecision("prod-it-707", true, "admin@example.com", "Looks good");
+        EntityExchangeResult<WorkflowOutcome> resolveResponse = restTestClient.post()
+                .uri("/api/v1/harness/products/manual-approve")
+                .contentType(MediaType.APPLICATION_JSON)
+                .body(decision)
+                .exchange()
+                .returnResult(WorkflowOutcome.class);
+
+        // Assertions 2: Finalized as APPROVED
+        assertThat(resolveResponse.getStatus()).isEqualTo(HttpStatus.OK);
+        assertThat(resolveResponse.getResponseBody()).isNotNull();
+        assertThat(resolveResponse.getResponseBody().finalStatus()).isEqualTo("APPROVED");
+        assertThat(jdbcTemplate.queryForObject("SELECT status FROM products WHERE id = ?", String.class, "prod-it-707")).isEqualTo("APPROVED");
     }
 
     /**
