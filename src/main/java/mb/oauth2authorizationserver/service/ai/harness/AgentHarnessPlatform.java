@@ -11,6 +11,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.ObjectMapper;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -28,25 +29,70 @@ import java.util.concurrent.TimeoutException;
  * <ul>
  *   <li><b>Domain Contracts:</b> Strongly typed Java records that drive Embabel's GOAP planner.</li>
  *   <li><b>Sandboxed Capabilities:</b> Platform-managed Spring beans enforcing path allowlists,
- *       command allowlists, table whitelists, and transactional DB/Redis Stream event publishing.</li>
- *   <li><b>Feature Agent:</b> Thin workflow orchestration separating LLM reasoning from
- *       deterministic side effects.</li>
+ *       command allowlists, table whitelists, and transactional DB/Redis event publishing.</li>
+ *   <li><b>Feature Agent:</b> Thin workflow orchestration supporting both automated low-risk
+ *       approvals and human-in-the-loop manual review gates for high-risk submissions.</li>
  * </ul>
  */
 public class AgentHarnessPlatform {
+    public static final String PRODUCT_SUBMISSION_REQUESTS = "product.submission.requests";
+    public static final String PRODUCT_APPROVAL_EVENTS = "product.approval.events";
+    public static final String PRODUCT_MANUAL_REVIEW_EVENTS = "product.manual-review.requested";
+
 
     // =========================================================================
     // 1. SHARED DOMAIN CONTRACTS (Used by GOAP to infer pre/post-conditions)
     // =========================================================================
 
     /**
+     * Execution mode controlling whether a compliant submission is approved automatically
+     * or routed to human review.
+     */
+    public enum ApprovalMode {
+        /**
+         * Automatically approves low/medium-risk compliant submissions; routes HIGH risk to manual review.
+         */
+        AUTO,
+        /**
+         * Always routes compliant submissions to {@code PENDING_MANUAL_REVIEW} regardless of risk level.
+         */
+        MANUAL
+    }
+
+    /**
      * Domain-specific request triggering a product approval or editing workflow.
      *
-     * @param productId   Unique identifier of the target product record
-     * @param payloadJson Raw JSON payload submitted for review or modification
-     * @param submittedBy Actor or service initiating the workflow
+     * @param productId    Unique identifier of the target product record
+     * @param payloadJson  Raw JSON payload submitted for review or modification
+     * @param submittedBy  Actor or service initiating the workflow
+     * @param approvalMode Requested approval strategy ({@link ApprovalMode#AUTO} by default if null)
      */
-    public record ProductApprovalRequest(String productId, String payloadJson, String submittedBy) {
+    public record ProductApprovalRequest(String productId, String payloadJson, String submittedBy,
+                                         ApprovalMode approvalMode) {
+        /**
+         * Convenience constructor defaulting {@code approvalMode} to {@link ApprovalMode#AUTO}.
+         */
+        public ProductApprovalRequest(String productId, String payloadJson, String submittedBy) {
+            this(productId, payloadJson, submittedBy, ApprovalMode.AUTO);
+        }
+
+        /**
+         * Returns the effective approval mode, defaulting to {@link ApprovalMode#AUTO} when omitted in JSON.
+         */
+        public ApprovalMode effectiveApprovalMode() {
+            return approvalMode != null ? approvalMode : ApprovalMode.AUTO;
+        }
+    }
+
+    /**
+     * Human reviewer decision submitted to resolve a submission paused in {@code PENDING_MANUAL_REVIEW}.
+     *
+     * @param productId  Unique identifier of the target product record
+     * @param approved   Whether the human reviewer approved the submission
+     * @param reviewedBy Identifier of the human approver
+     * @param comment    Reviewer notes recorded in the audit event
+     */
+    public record ManualApprovalDecision(String productId, boolean approved, String reviewedBy, String comment) {
     }
 
     /**
@@ -83,13 +129,25 @@ public class AgentHarnessPlatform {
     }
 
     /**
-     * Terminal goal state representing a completed, audited workflow.
+     * Terminal goal state representing a completed or parked workflow.
      *
      * @param entityId     Target record ID
-     * @param finalStatus  Final persisted state ("APPROVED" or "REJECTED")
+     * @param finalStatus  Persisted state ("APPROVED", "REJECTED", or "PENDING_MANUAL_REVIEW")
      * @param auditSummary Summary recorded in the audit trail and domain event
      */
     public record WorkflowOutcome(String entityId, String finalStatus, String auditSummary) {
+    }
+
+    /**
+     * Outbound domain event published when a product approval workflow reaches a terminal
+     * decision ({@code APPROVED}, {@code REJECTED}) or parks in {@code PENDING_MANUAL_REVIEW}.
+     *
+     * @param entityId   Target product identifier
+     * @param entityType Logical domain type (e.g., {@code "PRODUCT"})
+     * @param status     Resulting lifecycle status
+     * @param reason     Audit explanation or manual review justification
+     */
+    public record ProductApprovalEvent(String entityId, String entityType, String status, String reason) {
     }
 
     // =========================================================================
@@ -186,7 +244,7 @@ public class AgentHarnessPlatform {
     }
 
     /**
-     * Coordinates database updates and Redis Stream domain event publishing within a single transaction boundary.
+     * Coordinates database updates and Redis Pub/Sub domain event publishing within a single transaction boundary.
      */
     @Service
     public static class AuditedMutationService {
@@ -194,22 +252,26 @@ public class AgentHarnessPlatform {
 
         private final JdbcTemplate jdbcTemplate;
         private final StringRedisTemplate redisTemplate;
+        private final ObjectMapper objectMapper;
 
-        public AuditedMutationService(JdbcTemplate jdbcTemplate, StringRedisTemplate redisTemplate) {
+        public AuditedMutationService(JdbcTemplate jdbcTemplate, StringRedisTemplate redisTemplate, ObjectMapper objectMapper) {
             this.jdbcTemplate = jdbcTemplate;
             this.redisTemplate = redisTemplate;
+            this.objectMapper = objectMapper;
         }
 
         /**
-         * Updates the status of an allowlisted entity table and appends a corresponding event
-         * to the target Redis Stream for downstream consumers.
+         * Publishes a {@link ProductApprovalRequest} to {@link AgentHarnessPlatform#PRODUCT_SUBMISSION_REQUESTS}
+         * so {@link mb.oauth2authorizationserver.service.ai.harness.consumer.AgentHarnessRedisListener}
+         * consumes and dispatches it asynchronously.
          *
-         * @param table     Target database table (must be in {@code ALLOWED_TABLES})
-         * @param entityId  Primary key of the record
-         * @param status    New lifecycle status
-         * @param topic     Target Redis Stream key
-         * @param eventJson Serialized JSON event payload
+         * @param request Inbound product approval request payload
          */
+        public void publishSubmissionRequest(ProductApprovalRequest request) {
+            String payloadJson = objectMapper.writeValueAsString(request);
+            redisTemplate.convertAndSend(PRODUCT_SUBMISSION_REQUESTS, payloadJson);
+        }
+
         @Transactional
         public void updateStatusAndPublish(String table, String entityId, String status, String topic, String eventJson) {
             if (!ALLOWED_TABLES.contains(table)) {
@@ -223,19 +285,19 @@ public class AgentHarnessPlatform {
     }
 
     // =========================================================================
-    // 3. FEATURE WORKFLOW AGENT (Built by Product/Domain Engineers)
+    // 3. FEATURE WORKFLOW AGENT (Auto-Approve + Manual-Approve Gate)
     // =========================================================================
 
     /**
-     * Embabel Agent implementing a 3-stage Product Approval & Editing workflow:
-     * <ol>
-     *   <li><b>Evaluate (LLM):</b> Reads policy rules and validates/normalizes the product JSON.</li>
-     *   <li><b>Verify (Deterministic):</b> Writes staged payload to sandbox and validates via CLI.</li>
-     *   <li><b>Finalize (Goal):</b> Persists final state to DB and publishes a Redis Stream event.</li>
-     * </ol>
+     * Embabel Agent supporting both automatic approval (for {@code LOW}/{@code MEDIUM} risk)
+     * and manual human review routing (for {@code HIGH} risk submissions).
      */
-    @Agent(description = "Evaluates, verifies, and approves product catalog submissions")
+    @Agent(description = "Evaluates, verifies, and approves product catalog submissions with auto and manual approval routing")
     public static class ProductApprovalAgent {
+
+        private static final String STATUS_APPROVED = "APPROVED";
+        private static final String STATUS_REJECTED = "REJECTED";
+        private static final String STATUS_PENDING_MANUAL = "PENDING_MANUAL_REVIEW";
 
         private final SafeFileService fileService;
         private final SafeShellService shellService;
@@ -248,12 +310,8 @@ public class AgentHarnessPlatform {
         }
 
         /**
-         * Step 1: Invokes the default LLM with zero dangerous tools to evaluate compliance
-         * and produce a cleaned JSON payload.
-         *
-         * @param request Incoming product approval request
-         * @param ai      Embabel AI abstraction for LLM invocation
-         * @return Structured {@link PolicyEvaluation} decision
+         * Step 1: Invokes the default LLM to evaluate policy compliance and classify risk tier
+         * ({@code LOW}, {@code MEDIUM}, or {@code HIGH}).
          */
         @Action
         public PolicyEvaluation evaluateProduct(ProductApprovalRequest request, Ai ai) {
@@ -263,6 +321,7 @@ public class AgentHarnessPlatform {
                     Evaluate the product JSON below against the rules.
                     - Set approved=true if the product obeys all rules.
                     - Set approved=false ONLY if a rule is violated.
+                    - Set riskLevel to "HIGH" if price > 1000 or requires human sign-off, otherwise "LOW" or "MEDIUM".
                     - Copy the valid product JSON into editedPayloadJson.
                     
                     Example output for a compliant product:
@@ -287,12 +346,7 @@ public class AgentHarnessPlatform {
 
         /**
          * Step 2: Deterministic verification gate. Stages the edited JSON to the sandbox
-         * and executes an allowlisted validation command before allowing DB/Redis mutations.
-         *
-         * @param request    Incoming product approval request
-         * @param evaluation Prior policy evaluation result
-         * @return {@link VerificationReport} indicating whether validation passed
-         * @throws SecurityException, IOException, TimeoutException, InterruptedException If sandbox staging or CLI execution fails
+         * and executes an allowlisted validation command.
          */
         @Action
         public VerificationReport verifyStagedPayload(ProductApprovalRequest request, PolicyEvaluation evaluation) {
@@ -320,18 +374,55 @@ public class AgentHarnessPlatform {
         }
 
         /**
-         * Step 3: Terminal goal action. Commits status to the database and publishes a Redis Stream event.
-         *
-         * @param request      Incoming product approval request
-         * @param evaluation   Prior policy evaluation result
-         * @param verification Prior verification report
-         * @return Terminal {@link WorkflowOutcome} summary
+         * Step 3A (Automated Path): Commits {@code APPROVED} or {@code REJECTED} immediately for
+         * low/medium risk submissions, or parks high-risk compliant submissions in
+         * {@code PENDING_MANUAL_REVIEW} and notifies the manual review queue.
          */
         @Action
-        @AchievesGoal(description = "Finalize product approval decision and publish domain event")
+        @AchievesGoal(description = "Finalize automated product approval decision or route to manual review")
         public WorkflowOutcome finalizeProductApproval(ProductApprovalRequest request, PolicyEvaluation evaluation, VerificationReport verification) {
-            String finalStatus = (evaluation.approved() && verification.passed()) ? "APPROVED" : "REJECTED";
             String reason = evalReason(evaluation);
+
+            if (!evaluation.approved() || !verification.passed()) {
+                publishDecision(request.productId(), STATUS_REJECTED, reason, PRODUCT_APPROVAL_EVENTS);
+                return new WorkflowOutcome(request.productId(), STATUS_REJECTED, reason);
+            }
+
+            if (requiresManualApproval(request, evaluation)) {
+                String reviewReason = "Manual review required (mode=%s, riskLevel=%s): %s".formatted(request.effectiveApprovalMode(), evaluation.riskLevel(), reason);
+                publishDecision(request.productId(), STATUS_PENDING_MANUAL, reviewReason, PRODUCT_MANUAL_REVIEW_EVENTS);
+                return new WorkflowOutcome(request.productId(), STATUS_PENDING_MANUAL, reviewReason);
+            }
+
+            publishDecision(request.productId(), STATUS_APPROVED, reason, PRODUCT_APPROVAL_EVENTS);
+            return new WorkflowOutcome(request.productId(), STATUS_APPROVED, reason);
+        }
+
+        /**
+         * Step 3B (Human-in-the-Loop Resolution): Completes a submission parked in
+         * {@code PENDING_MANUAL_REVIEW} once a human reviewer approves or rejects it.
+         */
+        @Action
+        @AchievesGoal(description = "Resolve manual product approval decision submitted by a human reviewer")
+        public WorkflowOutcome resolveManualApproval(ManualApprovalDecision decision) {
+            String finalStatus = decision.approved() ? STATUS_APPROVED : STATUS_REJECTED;
+            String auditSummary = "Reviewed by %s: %s".formatted(
+                    decision.reviewedBy(),
+                    decision.comment() != null ? decision.comment() : "No comment"
+            );
+
+            publishDecision(decision.productId(), finalStatus, auditSummary, PRODUCT_APPROVAL_EVENTS);
+            return new WorkflowOutcome(decision.productId(), finalStatus, auditSummary);
+        }
+
+        private boolean requiresManualApproval(ProductApprovalRequest request, PolicyEvaluation evaluation) {
+            if (request.effectiveApprovalMode() == ApprovalMode.MANUAL) {
+                return true;
+            }
+            return evaluation.riskLevel() != null && "HIGH".equalsIgnoreCase(evaluation.riskLevel().trim());
+        }
+
+        private void publishDecision(String productId, String status, String reason, String topic) {
             String eventJson = """
                     {
                        "entityId": "%s",
@@ -339,11 +430,9 @@ public class AgentHarnessPlatform {
                        "status": "%s",
                        "reason": "%s"
                     }
-                    """.formatted(request.productId(), finalStatus, reason).trim();
+                    """.formatted(productId, status, reason).trim();
 
-            mutationService.updateStatusAndPublish("products", request.productId(), finalStatus, "product.approval.events", eventJson);
-
-            return new WorkflowOutcome(request.productId(), finalStatus, reason);
+            mutationService.updateStatusAndPublish("products", productId, status, topic, eventJson);
         }
 
         private String loadPolicyRules() {
