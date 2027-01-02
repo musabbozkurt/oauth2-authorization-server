@@ -17,8 +17,8 @@
     <form method="post" th:action="@{/login/ott}">
         <div class="row mb-3">
             <label class="form-check-label" for="token">Token</label>
-            <input autofocus="autofocus" class="form-control" id="token" name="token" placeholder="Token"
-                   required="required" th:value="${token}" type="text"/>
+            <input class="form-control" id="token" name="token" placeholder="Token" required="required"
+                   th:value="${token}" type="text"/>
         </div>
         <button class="btn btn-primary" type="submit">Sign in</button>
     </form>
