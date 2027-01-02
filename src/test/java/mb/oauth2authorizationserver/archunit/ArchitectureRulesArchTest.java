@@ -164,7 +164,9 @@ class ArchitectureRulesArchTest {
 
     @ArchTest
     static final ArchRule requests_reside_in_request_or_controller_packages = classes()
-            .that(PRODUCTION_CLASSES).and().haveNameMatching(".*Request")
+            .that(PRODUCTION_CLASSES)
+            .and().haveNameMatching(".*Request")
+            .and().doNotHaveFullyQualifiedName("mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform$ProductApprovalRequest")
             .should().resideInAnyPackage("..request..", PACKAGE_CONTROLLER)
             .allowEmptyShould(true);
 

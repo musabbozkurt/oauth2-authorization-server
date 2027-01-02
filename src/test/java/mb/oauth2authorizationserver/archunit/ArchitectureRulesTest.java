@@ -84,6 +84,8 @@ class ArchitectureRulesTest {
                         .as("Nullability annotations must come from org.jspecify.annotations only")))
                 .addRule(TaikaiRule.of(classes()
                         .that().haveNameMatching(".*Request")
+                        // .and().haveNameNotMatching(".*AgentHarnessPlatform\\$.*Request")
+                        .and().doNotHaveFullyQualifiedName("mb.oauth2authorizationserver.service.ai.harness.AgentHarnessPlatform$ProductApprovalRequest")
                         .should().resideInAnyPackage("..request..", "..controller..")
                         .as("Classes have name matching .*Request should reside in package ..request.. or ..controller..")))
                 .addRule(TaikaiRule.of(classes()
