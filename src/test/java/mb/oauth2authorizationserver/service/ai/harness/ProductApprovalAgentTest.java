@@ -97,7 +97,7 @@ class ProductApprovalAgentTest {
     }
 
     @Test
-    void verifyStagedPayload_ShouldSkipStagingAndFailVerification_WhenPolicyIsRejected() throws Exception {
+    void verifyStagedPayload_ShouldSkipStagingAndFailVerification_WhenPolicyIsRejected() {
         // Arrange
         var request = new ProductApprovalRequest("prod-202", "{\"price\":10}", "user@example.com");
         var rejectedEvaluation = new PolicyEvaluation(false, "HIGH", "Missing required SKU", "{}");
@@ -124,7 +124,7 @@ class ProductApprovalAgentTest {
         assertEquals("APPROVED", outcome.finalStatus());
         assertEquals("prod-101", outcome.entityId());
         verify(jdbcTemplate).update(contains("UPDATE products SET status = ?"), eq("APPROVED"), eq("prod-101"));
-        verify(redisTemplate).convertAndSend(eq("product.approval.events"), contains("\"status\":\"APPROVED\""));
+        verify(redisTemplate).convertAndSend(eq("product.approval.events"), contains("\"status\": \"APPROVED\""));
     }
 
     @Test
@@ -140,7 +140,7 @@ class ProductApprovalAgentTest {
         // Assertions
         assertEquals("REJECTED", outcome.finalStatus());
         verify(jdbcTemplate).update(contains("UPDATE products SET status = ?"), eq("REJECTED"), eq("prod-303"));
-        verify(redisTemplate).convertAndSend(eq("product.approval.events"), contains("\"status\":\"REJECTED\""));
+        verify(redisTemplate).convertAndSend(eq("product.approval.events"), contains("\"status\": \"REJECTED\""));
     }
 
     @Test
